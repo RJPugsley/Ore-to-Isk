@@ -151,18 +151,37 @@ struct ContentView: View {
     var body: some View {
         // No sidebar: the tabs (and their hover menus) pick the page.
         detailView
+            .id(appState.activeCharacterID ?? 0)      // a new character → every page loads afresh
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(selection.map(title(for:)) ?? AppInfo.name)
             // "Updating…" popup for anything the app is waiting on – closes by itself when done.
             .overlay(alignment: .bottomTrailing) { ActivityPopup() }
+            // Settings panel – on every page (29 Nov, user). Reloads for each character.
+            .inspector(isPresented: Binding(get: { appState.showSettingsPanel },
+                                            set: { appState.showSettingsPanel = $0 })) {
+                SettingsPanel()
+                    .id(appState.activeCharacterID ?? 0)
+                    .inspectorColumnWidth(min: 300, ideal: 360, max: 480)
+            }
             .sheet(isPresented: $showWelcome) {
                 WelcomeView()
+                    .environment(appState)
+            }
+            // A character just added: its own settings start blank – offer to set them up.
+            .sheet(item: Binding(get: { appState.setupCharacter }, set: { appState.setupCharacter = $0 })) { character in
+                CharacterSetupView(character: character)
                     .environment(appState)
             }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 // Tabs; hover one for a menu of its pages (click the tab itself to switch as before).
                 HStack(spacing: 6) {
+                    // Who you're looking at – hover for every character, Add Character, main, remove.
+                    CharacterTabButton(otherMenus: tabHover) {
+                        tab = .pilot
+                        selection = .dashboard
+                    }
+                    Divider().frame(height: 16)
                     ForEach(AppTab.allCases) { item in
                         TabMenuButton(tab: item, selected: tab == item, hover: tabHover, pageTitle: title(for:)) {
                             tab = item
@@ -196,6 +215,14 @@ struct ContentView: View {
                     }
                     .help("Refresh character data (⌘R)")
                 }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    appState.showSettingsPanel.toggle()
+                } label: {
+                    Label("Settings", systemImage: "sidebar.right")
+                }
+                .help("Show or hide the settings for \(appState.character?.name ?? "your character") (⌘,)")
             }
         }
         .background {

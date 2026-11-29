@@ -45,10 +45,28 @@ enum Market {
     }
 
     static func hub(_ name: String) async throws -> JSONDict {
-        for h in try await hubs() where (h.string("name") ?? "").lowercased() == name.lowercased() {
+        let five = try await hubs()
+        for h in five where (h.string("name") ?? "").lowercased() == name.lowercased() {
             return h
         }
+        // The corp buyback (Buyback.swift) – resolved even if it's switched off, so a page that still
+        // has it chosen doesn't fail.
+        if Buyback.isBuyback(name), let reference = buybackReference(five) {
+            return Buyback.hubInfo(reference: reference)
+        }
         throw ValueError("Unknown trade hub \(name)")
+    }
+
+    private static func buybackReference(_ five: [JSONDict]) -> JSONDict? {
+        five.first { ($0.string("name") ?? "").lowercased() == Buyback.referenceHub.lowercased() } ?? five.first
+    }
+
+    /// The five hubs, plus the corp buyback when the chosen character has one (Build Settings) –
+    /// for pages that ask "where should I sell?".
+    static func sellHubs() async throws -> [JSONDict] {
+        let five = try await hubs()
+        guard Buyback.enabled, let reference = buybackReference(five) else { return five }
+        return five + [Buyback.hubInfo(reference: reference)]
     }
 
     // MARK: - Prices
@@ -144,6 +162,10 @@ enum Market {
     private static func bookKey(_ hubName: String, _ typeID: Int) -> String { "book:\(hubName):\(typeID)" }
 
     static func hubBook(_ hubName: String, _ typeID: Int) async throws -> JSONDict {
+        // The buyback pays a share of the reference hub's lowest sell, for any amount.
+        if Buyback.isBuyback(hubName) {
+            return Buyback.book(from: try await hubBook(Buyback.referenceHub, typeID))
+        }
         let h = try await hub(hubName)
         let name = h.string("name") ?? hubName
         return try await cached(bookKey(name, typeID), ttl: 300) { try await loadHubBook(h, typeID) }
@@ -204,7 +226,8 @@ enum Market {
 
     /// When the cached order book for this hub/type was fetched (epoch seconds), or nil.
     static func bookFetchedAt(_ hubName: String, _ typeID: Int) async throws -> Double? {
-        let name = try await hub(hubName).string("name") ?? hubName
+        let lookup = Buyback.isBuyback(hubName) ? Buyback.referenceHub : hubName
+        let name = try await hub(lookup).string("name") ?? lookup
         return await TTLCache.shared.fetchedAt(bookKey(name, typeID))?.timeIntervalSince1970
     }
 
@@ -213,7 +236,8 @@ enum Market {
         where H.Element == String, T.Element == Int {
         let types = Array(typeIDs)
         for h in hubNames {
-            let name = try await hub(h).string("name") ?? h
+            let lookup = Buyback.isBuyback(h) ? Buyback.referenceHub : h
+            let name = try await hub(lookup).string("name") ?? lookup
             for t in types { await TTLCache.shared.remove(bookKey(name, t)) }
         }
     }
@@ -241,8 +265,9 @@ enum Market {
         return (books, failed)
     }
 
+    /// Every place you could sell: the five hubs, plus the corp buyback when it's on.
     static func allHubBooks(_ typeID: Int) async throws -> [String: JSONDict] {
-        let names = try await hubs().compactMap { $0.string("name") }
+        let names = try await sellHubs().compactMap { $0.string("name") }
         let books = try await concurrentMap(names, limit: 5) { try await hubBook($0, typeID) }
         return Dictionary(uniqueKeysWithValues: zip(names, books))
     }

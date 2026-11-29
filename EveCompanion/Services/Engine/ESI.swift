@@ -288,22 +288,21 @@ actor ESIState {
     static let shared = ESIState()
     private static let assetTTL: TimeInterval = 600
 
-    private var assetsAt: Date?
-    private var assetCache = ESI.Assets(byItem: [:], names: [:])
+    /// Per character: when its assets were read, and what they were.
+    private var assetCache: [Int: (at: Date, assets: ESI.Assets)] = [:]
     private var locationCache: [Int: String] = [:]
     private var typeNameCache: [Int: String] = [:]
 
     func reset() {
-        assetsAt = nil
-        assetCache = ESI.Assets(byItem: [:], names: [:])
+        assetCache = [:]
         locationCache = [:]
     }
 
     func assets() async throws -> ESI.Assets {
-        if let at = assetsAt, Date().timeIntervalSince(at) < Self.assetTTL, !assetCache.byItem.isEmpty {
-            return assetCache
-        }
         let cid = try await EveAuth.shared.characterID()
+        if let hit = assetCache[cid], Date().timeIntervalSince(hit.at) < Self.assetTTL, !hit.assets.byItem.isEmpty {
+            return hit.assets
+        }
         let rows = asDicts(try await ESI.getAllPages("characters/\(cid)/assets/"))
         var byItem: [Int: JSONDict] = [:]
         for row in rows {
@@ -322,9 +321,9 @@ actor ESIState {
             }
         }
 
-        assetCache = ESI.Assets(byItem: byItem, names: names)
-        assetsAt = Date()
-        return assetCache
+        let assets = ESI.Assets(byItem: byItem, names: names)
+        assetCache[cid] = (Date(), assets)
+        return assets
     }
 
     func typeName(_ typeID: Int) async -> String {

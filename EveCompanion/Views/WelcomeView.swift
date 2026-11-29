@@ -151,7 +151,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Your Setup")
                 .font(.title.bold())
-            Text("Tell the app where you build, which hub you trade at and where you refine ore. You can change all of this later with **Build Settings** on the Manufacturing or Reprocessing page.")
+            Text("Tell the app where you build, which hub you trade at and where you refine ore. You can change all of this later in the **Settings** panel – the sidebar button at the top right of every page, or ⌘,.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !appState.isAuthenticated {

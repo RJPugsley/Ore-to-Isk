@@ -10,7 +10,7 @@ summary: Common questions, and what to do when something doesn't look right.
 ---
 ### A page says "Not Logged In" or "Needs permission"
 
-Log in with **Character → Log In with EVE Online…**. For *Needs permission*, log out in **Settings (⌘,)** and log in again so you can approve the new permission. See [Logging in](help:logging-in).
+Log in with **Character → Log In with EVE Online…**. For *Needs permission*, choose the same menu item again, pick the same character and approve the new permission – the new login replaces the old one. See [Logging in](help:logging-in).
 
 ### "Preparing Game Data" won't go away
 
@@ -42,11 +42,15 @@ CCP only gives apps about 30 days. The app saves everything from the day you sta
 
 ### Route search only finds systems, not stations
 
-Finding player structures needs an extra permission. Log out and in again to approve it.
+Finding player structures needs an extra permission. Log in again (**Character → Log In with EVE Online…**, same character) to approve it.
 
 ### Waypoints or "Show in Game" do nothing
 
-Your game client needs to be running and logged in as the same character. The first time, log out and in again in the app to approve the permission for game windows.
+Your game client needs to be running and logged in as the same character. The first time, log in again in the app (same character) to approve the permission for game windows.
+
+### macOS keeps asking for my password (Keychain)
+
+The app keeps all your logins in one Keychain entry and reads it once when it opens. Press **Always Allow**, not just *Allow*, and macOS won't ask again for this version of the app. After updating the app it may ask once more. The first launch after updating from 1.x asks a few times while the old logins are moved into the new entry.
 
 ### Net Worth Over Time is empty
 

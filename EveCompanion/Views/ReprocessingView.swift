@@ -13,12 +13,19 @@ struct ReprocessingView: View {
     @AppStorage(BuildSettingsKey.refineryTax) private var refineryTax = BuildSettingsKey.defaultRefineryTax
     @AppStorage(BuildSettingsKey.materialHub) private var materialHub = BuildSettingsKey.defaultHub
     @AppStorage(BuildSettingsKey.materialPrice) private var materialPrice = "buy"
+    /// "" = the material hub (Settings); "Buyback" = this character's corp buyback.
+    @AppStorage("reprocessing.sellAt") private var sellAt = ""
+    @AppStorage(Buyback.enabledKey) private var buybackOn = false
+
+    /// Where ore and minerals are valued.
+    private var valueHub: String {
+        (sellAt == Buyback.name && buybackOn) ? Buyback.name : materialHub
+    }
 
     @State private var summary: ReproSummary?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var refreshCounter = 0
-    @State private var showSettings = false
     @State private var selectedOreID: ReproOre.ID?
     @AppStorage("reprocessing.hideSmallStacks") private var hideSmallStacks = false
     @AppStorage(PriceCheckKey.band) private var priceBand = 50
@@ -42,7 +49,7 @@ struct ReprocessingView: View {
 
     private var loadKey: LoadKey {
         LoadKey(refineryId: refineryId, oreYield: oreYield, oreYieldSkill: oreYieldSkill, iceYield: iceYield,
-                refineryTax: refineryTax, hub: materialHub, price: materialPrice,
+                refineryTax: refineryTax, hub: valueHub, price: materialPrice,
                 priceBand: priceBand, lookbackDays: lookbackDays, refresh: refreshCounter)
     }
 
@@ -52,9 +59,9 @@ struct ReprocessingView: View {
                 ContentUnavailableView {
                     Label("Choose Your Refinery", systemImage: "arrow.3.trianglepath")
                 } description: {
-                    Text("Pick the station or structure where you reprocess ore in Build Settings, and enter the yield the game shows you there.")
+                    Text("Pick the station or structure where you reprocess ore in Settings, and enter the yield the game shows you there.")
                 } actions: {
-                    Button("Open Build Settings") { showSettings = true }
+                    Button("Open Settings") { appState.showSettingsPanel = true }
                         .buttonStyle(.borderedProminent)
                 }
             } else if let summary {
@@ -68,15 +75,11 @@ struct ReprocessingView: View {
                     Button("Try Again") { refreshCounter += 1 }
                 }
             } else {
-                ProgressView("Reading your ore and fetching \(materialHub) prices…")
+                ProgressView("Reading your ore and fetching \(valueHub) prices…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationSubtitle(refineryName)
-        .inspector(isPresented: $showSettings) {
-            BuildSettingsView()
-                .inspectorColumnWidth(min: 240, ideal: 280, max: 380)
-        }
         .toolbar {
             ToolbarItemGroup {
                 if isLoading && summary != nil {
@@ -88,12 +91,6 @@ struct ReprocessingView: View {
                     Label("Refresh", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .help("Re-read your assets and prices")
-                Button {
-                    showSettings.toggle()
-                } label: {
-                    Label("Settings", systemImage: "sidebar.right")
-                }
-                .help("Refinery & price settings")
             }
         }
         .task(id: loadKey) { await load() }
@@ -104,6 +101,16 @@ struct ReprocessingView: View {
     private func content(_ summary: ReproSummary) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if buybackOn {
+                    // Corp buyback (Settings): value ore and minerals at what the corp pays instead.
+                    Picker("Sell at", selection: $sellAt) {
+                        Text("\(materialHub) market").tag("")
+                        Text("Corp Buyback (\(Buyback.label))").tag(Buyback.name)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .help("Value the ore and minerals at your material hub's market, or at what your corp's buyback pays (no selling fees).")
+                }
                 if summary.ores.isEmpty {
                     ContentUnavailableView(
                         "No Ore Here",
@@ -345,7 +352,7 @@ struct ReprocessingView: View {
         DisclosureGroup("How yields are worked out") {
             VStack(alignment: .leading, spacing: 6) {
                 if oreYield == 0 {
-                    Text("You haven't entered a yield from your refinery yet, so a plain NPC station is assumed (refinery bonus 50%). Each ore's yield is that bonus × your Reprocessing \(summary.reprocessingLevel.roman), Reprocessing Efficiency \(summary.efficiencyLevel.roman) and the ore's own processing skill. Enter the yield the game shows in Build Settings for exact figures.")
+                    Text("You haven't entered a yield from your refinery yet, so a plain NPC station is assumed (refinery bonus 50%). Each ore's yield is that bonus × your Reprocessing \(summary.reprocessingLevel.roman), Reprocessing Efficiency \(summary.efficiencyLevel.roman) and the ore's own processing skill. Enter the yield the game shows in Settings for exact figures.")
                 } else {
                     Text("From the \(oreYield.formatted())% you read in-game (measured on \(oreYieldSkill.replacingOccurrences(of: " Processing", with: "")) ore), your skills are divided out to get the refinery's own bonus: ore \(summary.oreFactor.percent), ice \(summary.iceFactor.percent). Each ore's yield is that bonus × your Reprocessing \(summary.reprocessingLevel.roman), Reprocessing Efficiency \(summary.efficiencyLevel.roman) and the ore's own processing skill.")
                 }
@@ -368,7 +375,7 @@ struct ReprocessingView: View {
 
         var query = BuildSettingsKey.refineryQuery()
         query.append(URLQueryItem(name: "location_id", value: String(refineryId)))
-        query.append(URLQueryItem(name: "hub", value: materialHub))
+        query.append(URLQueryItem(name: "hub", value: valueHub))
         query.append(URLQueryItem(name: "price", value: materialPrice))
         do {
             let result = try await appState.backend.reprocessingSummary(query)

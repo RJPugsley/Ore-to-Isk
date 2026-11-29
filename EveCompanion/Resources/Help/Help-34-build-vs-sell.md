@@ -6,7 +6,7 @@ also: Sell
 order: 50
 icon: scalemass
 page: buildVsSell
-keywords: compare, what to build, most profitable, verdict, gain, gain per hour, sell materials, materials if sold, sale, fair price, sold per day, listed, best hub, watch, star, runs, batch, ME if not owned
+keywords: buyback, corp buyback, compare, what to build, most profitable, verdict, gain, gain per hour, sell materials, materials if sold, sale, fair price, sold per day, listed, best hub, watch, star, runs, batch, ME if not owned
 related: manufacturing, blueprint-payback, price-checks, walk-pick-next-blueprint
 summary: Compare many blueprints at once. Is it better to build the item, or just sell the materials?
 ---
@@ -38,3 +38,7 @@ The big question for a builder: if you put minerals into this blueprint, do you 
 Click **☆** next to an item to watch it. The app then records how its competition changes over time, which shows up as ▲/▼ here and on Manufacturing.
 
 > Hover over the **?** button for a key to every column and badge.
+
+## Corp buyback
+
+If your corporation has a buyback (set it up in [Build settings](help:build-settings)), you can choose **Corp Buyback** where you choose where to sell. It pays your percentage of a hub's lowest sell price for any amount, with no selling fees. **Best hub** includes it. The Build Planner uses the same choice.

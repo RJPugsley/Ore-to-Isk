@@ -60,6 +60,19 @@ struct EveCompanionApp: App {
 
                 Divider()
 
+                // Switch character (⌃⌘1 …): same as the character tab's menu.
+                ForEach(Array(appState.characters.prefix(9).enumerated()), id: \.element.id) { index, character in
+                    Button(character.id == appState.mainCharacterID ? "\(character.name) ★" : character.name) {
+                        appState.switchTo(character.id)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command, .control])
+                    .disabled(character.id == appState.activeCharacterID)
+                }
+                if !appState.characters.isEmpty { Divider() }
+
+                Button("Add Character…") {
+                    appState.addCharacter()
+                }
                 Button("Log In with EVE Online…") {
                     appState.openLogin()
                 }
@@ -67,6 +80,12 @@ struct EveCompanionApp: App {
 
             CommandGroup(replacing: .appInfo) {
                 AboutMenuButton()
+            }
+
+            // ⌘, shows the Settings panel in the main window (no separate Settings window since 29 Nov).
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { appState.showSettingsPanel.toggle() }
+                    .keyboardShortcut(",", modifiers: .command)
             }
 
             // Help menu: the built-in, searchable help (Views/HelpView.swift, articles in Resources/Help).
@@ -98,17 +117,12 @@ struct EveCompanionApp: App {
         }
         .defaultSize(width: 980, height: 720)
 
-        // About window: name, version (v1.4 beta), data folder, CCP notice.
+        // About window: name, version (v2.0 beta), data folder, CCP notice.
         Window("About \(AppInfo.name)", id: AboutView.id) {
             AboutView()
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
-
-        Settings {
-            SettingsView()
-                .environment(appState)
-        }
     }
 }
 

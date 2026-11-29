@@ -141,6 +141,7 @@ struct HaulPlan: Decodable {
     let tooBig: Int
     let priceGaps: Int
     let assembledShips: [HaulShipCount]
+    var aboardShips: Int? = nil
     let route: HaulRoute?
 }
 
@@ -375,6 +376,9 @@ struct HaulPlannerView: View {
             if !plan.assembledShips.isEmpty {
                 let names = plan.assembledShips.map { $0.count > 1 ? "\($0.count)× \($0.name)" : $0.name }
                 list.append("Assembled ships fly themselves, so they're left out: " + names.joined(separator: ", ") + ".")
+            }
+            if let aboard = plan.aboardShips, aboard > 0 {
+                list.append("\(aboard) stack\(aboard == 1 ? "" : "s") already aboard your ships (cargo, drones, crystals…) \(aboard == 1 ? "is" : "are") left out – \(aboard == 1 ? "it moves" : "they move") with the ship.")
             }
             return list
         }()

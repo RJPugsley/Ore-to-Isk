@@ -110,6 +110,7 @@ struct BlueprintPaybackView: View {
     @AppStorage("payback.category") private var category = "Ship"
     @AppStorage("payback.group") private var group = "Frigate"
     @AppStorage("payback.sellHub") private var sellHub = "best"
+    @AppStorage(Buyback.enabledKey) private var buybackOn = false   // this character's corp buyback
     @AppStorage("payback.buyHub") private var buyHub = TradeHub.Jita.rawValue
     @AppStorage("payback.assumeME") private var assumeME = 0
     @AppStorage("payback.hideOwned") private var hideOwned = true
@@ -248,6 +249,10 @@ struct BlueprintPaybackView: View {
                     Divider()
                     ForEach(TradeHub.allCases) { hub in
                         Text(hub.rawValue).tag(hub.rawValue)
+                    }
+                    if buybackOn || sellHub == Buyback.name {
+                        Divider()
+                        Text("Corp Buyback").tag(Buyback.name)
                     }
                 }
                 .frame(width: 170)

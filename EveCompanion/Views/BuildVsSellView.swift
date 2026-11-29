@@ -249,6 +249,7 @@ struct BuildVsSellView: View {
     @AppStorage("buildVsSell.category") private var category = "Ship"
     @AppStorage("buildVsSell.group") private var group = "Frigate"
     @AppStorage("buildVsSell.sellHub") private var sellHub = "best"
+    @AppStorage(Buyback.enabledKey) private var buybackOn = false   // this character's corp buyback
     @AppStorage("buildVsSell.materialHub") private var materialHub = ""
     @AppStorage("buildVsSell.defaultME") private var defaultME = 0
     @AppStorage("buildVsSell.ownedOnly") private var ownedOnly = false
@@ -438,6 +439,10 @@ struct BuildVsSellView: View {
                     Divider()
                     ForEach(TradeHub.allCases) { hub in
                         Text(hub.rawValue).tag(hub.rawValue)
+                    }
+                    if buybackOn || sellHub == Buyback.name {
+                        Divider()
+                        Text("Corp Buyback").tag(Buyback.name)
                     }
                 }
                 .frame(width: 170)

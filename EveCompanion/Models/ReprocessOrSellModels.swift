@@ -33,6 +33,9 @@ struct ROSNode: Decodable, Identifiable {
     /// reprocess · sell · none
     let choice: String
     let value: Double
+    /// Pieces with no price at this hub, counted as 0 in `reprocessed` (so it's "at least").
+    var unpriced: [String]? = nil
+    var missing: [String] { unpriced ?? [] }
 
     /// Unique among its siblings (each output is a different type).
     var id: Int { typeId }
@@ -61,6 +64,8 @@ struct ROSRow: Decodable, Identifiable {
     let soldPerDay: Double?
     let check: PriceCheck?
     let tree: ROSNode
+    var unpriced: [String]? = nil
+    var missing: [String] { unpriced ?? [] }
 
     var id: String { "\(typeId)-\(locationId)" }
 
@@ -107,6 +112,8 @@ struct ROSHub: Decodable, Identifiable {
     let value: Double
     let verdict: String
     let place: String
+    var unpriced: [String]? = nil
+    var missing: [String] { unpriced ?? [] }
 
     var id: String { hub }
 }
@@ -126,4 +133,6 @@ struct ROSItem: Decodable {
     let splitValue: Double?
     let scrapmetalLevel: Int
     let lookbackDays: Int?
+    var unpriced: [String]? = nil
+    var missing: [String] { unpriced ?? [] }
 }

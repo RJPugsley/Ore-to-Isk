@@ -152,7 +152,12 @@ final class ExpiryWatch: @unchecked Sendable {
 /// `ttl` = how long the copy lasts when EVE doesn't say. When EVE does say, its time is used –
 /// except for slow-changing reference data (`ttl` of a day or more: station names, hubs …),
 /// which keeps the longer of the two.
-func cached<T>(_ key: String, ttl: TimeInterval, _ loader: () async throws -> T) async throws -> T {
+/// `cached()` names holding one character's own data – stored per character.
+let personalCacheNames: Set<String> = ["skills", "standings"]
+
+func cached<T>(_ name: String, ttl: TimeInterval, _ loader: () async throws -> T) async throws -> T {
+    // A character's own data (skills, standings) is kept per character, so alts never mix.
+    let key = personalCacheNames.contains(name) ? "\(name)@\(CharacterScope.active ?? 0)" : name
     let deps = PageMemo.deps
     if let hit = await TTLCache.shared.get(key) as? T {
         if let deps, let at = await TTLCache.shared.fetchedAt(key), let until = await TTLCache.shared.expiresAt(key) {

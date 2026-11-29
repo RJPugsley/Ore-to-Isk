@@ -21,7 +21,7 @@ summary: Plan a trip like the game's autopilot does, see how dangerous each syst
 
 ## Your in-game autopilot
 
-Open the **Autopilot** panel and set it the same as the Route settings in your game (the autopilot menu). Those are **Route preference** (shorter, safer or less secure), **Security penalty**, and whether to avoid systems with recent pod kills. The game doesn't let apps read these settings, so the app copies yours to plan exactly the way your game will.
+Open the **Autopilot** panel and set it the same as the Route settings in your game (the autopilot menu). Those are **Route preference** (shorter, safer or less secure), **Security penalty**, and whether to avoid systems with recent pod kills. The game doesn't let apps read these settings, so the app copies yours to plan exactly the way your game will. Each character has their own autopilot settings, like in the game. They're also under **Autopilot** in the Settings panel (⌘,).
 
 ## The systems list
 
@@ -44,4 +44,4 @@ Columns: **Sec, Jumps / h** (traffic), **Kills 1 h / 24 h / 7 d** (ships killed 
 
 **Watch** adds the route to your [Watch List](help:watch-list).
 
-> The first time you send a route, log out and in again so the app is allowed to set waypoints. See [Logging in](help:logging-in).
+> The first time you send a route, log in again (**Character → Log In with EVE Online…**, same character) so the app is allowed to set waypoints. See [Logging in](help:logging-in).

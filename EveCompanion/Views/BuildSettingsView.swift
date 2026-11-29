@@ -65,9 +65,12 @@ enum BuildSettingsKey {
     static let defaultHub = TradeHub.Jita.rawValue
 }
 
-/// Inspector panel: where you build and how materials are priced.
-struct BuildSettingsView: View {
+/// Where you build, how materials are priced, the refinery and corp buyback – as Form sections,
+/// so the Settings panel (SettingsPanel.swift) can put them in one form with everything else.
+struct BuildSettingsSections: View {
     @Environment(AppState.self) private var appState
+    /// The "Settings for …" note at the top (the Settings panel has its own header).
+    var showIntro = true
 
     @AppStorage(BuildSettingsKey.systemId) private var systemId = BuildSettingsKey.defaultSystemId
     @AppStorage(BuildSettingsKey.systemName) private var systemName = BuildSettingsKey.defaultSystemName
@@ -90,11 +93,28 @@ struct BuildSettingsView: View {
     @AppStorage(BuildSettingsKey.refineryTax) private var refineryTax = BuildSettingsKey.defaultRefineryTax
     @AppStorage(BuildSettingsKey.useOre) private var useOre = true
 
+    // Corp buyback (Engine/Buyback.swift) – this character's corporation.
+    @AppStorage(Buyback.enabledKey) private var buybackOn = false
+    @AppStorage(Buyback.percentKey) private var buybackPercent = Buyback.defaultPercent
+    @AppStorage(Buyback.hubKey) private var buybackHub = Buyback.defaultHub
+
     @State private var systemSearch = ""
     @State private var systemResults: [SolarSystem] = []
 
+    private var characterName: String? {
+        appState.characters.first { $0.id == appState.activeCharacterID }?.name
+    }
+
     var body: some View {
-        Form {
+        Group {
+            if showIntro, let characterName {
+                Section {
+                    Text("Settings for **\(characterName)**. Build location, Count Stock At, the refinery and corp buyback belong to \(characterName) – each of your characters has their own. The material hub and price basis are shared by all your characters.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Section {
                 LabeledContent("System") {
                     Text(systemName.isEmpty ? "None" : systemName)
@@ -134,11 +154,31 @@ struct BuildSettingsView: View {
 
                 TextField("Facility tax %", value: $facilityTax, format: .number)
             } header: {
-                Text("Build Location")
+                Text(characterName.map { "Build Location · \($0)" } ?? "Build Location")
             } footer: {
                 Text("NPC stations charge 0.25% facility tax. Player structures set their own. The system's cost index is fetched live from ESI.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            .onChange(of: structure) { _, newValue in
+                if newValue == StructureKind.npc.rawValue {
+                    facilityTax = 0.25
+                    rigME = 0
+                    rigTE = 0
+                }
+            }
+            .task {
+                stockLocations = (try? await appState.backend.stockLocations()) ?? []
+            }
+            .task(id: systemSearch) {
+                let text = systemSearch.trimmingCharacters(in: .whitespaces)
+                guard text.count >= 2 else {
+                    systemResults = []
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                systemResults = (try? await appState.backend.searchSystems(text)) ?? []
             }
 
             Section {
@@ -172,7 +212,7 @@ struct BuildSettingsView: View {
                     }
                 }
             } header: {
-                Text("Material Prices")
+                Text("Material Prices · shared by all characters (except Count Stock At)")
             } footer: {
                 Text("Profit (List) costs every material at what it would take to buy it at the hub (sell orders), plus the job fee. Cash Profit counts materials you already own as free and only charges for what you still have to buy.")
                     .font(.caption)
@@ -206,33 +246,49 @@ struct BuildSettingsView: View {
                 Toggle("Count ore at the refinery as minerals", isOn: $useOre)
                     .disabled(refineryId == 0 || !useOwned)
             } header: {
-                Text("Refinery")
+                Text(characterName.map { "Refinery · \($0)" } ?? "Refinery")
             } footer: {
                 Text("Open the Reprocessing window at your refinery, drop in some ore and copy the yield % it shows. The app divides out your skills to get the refinery's own bonus, then applies it to every ore at your skill for that ore. Ice is read separately because refinery rigs are ore- or ice-specific. Leave a yield at 0 until you've measured it – the app then assumes a plain NPC station. Enter the tax the refinery charges, if any.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Section {
+                Toggle("My corporation has a buyback", isOn: $buybackOn)
+                if buybackOn {
+                    LabeledContent("Pays") {
+                        HStack(spacing: 6) {
+                            TextField("Percent", value: $buybackPercent, format: .number.precision(.fractionLength(0...1)))
+                                .labelsHidden()
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 56)
+                            Text("% of the lowest sell price at")
+                            Picker("Compared with", selection: $buybackHub) {
+                                ForEach(TradeHub.allCases) { hub in
+                                    Text(hub.rawValue).tag(hub.rawValue)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 110)
+                        }
+                    }
+                }
+            } header: {
+                Text(characterName.map { "Corp Buyback · \($0)" } ?? "Corp Buyback")
+            } footer: {
+                Text("If your corporation buys what you hand in at a share of a hub's price, turn this on. \"Buyback\" then appears wherever you choose where to sell – Build vs Sell, the Build Planner, Blueprint Payback, Reprocess or Sell and Ore Reprocessing – and as a row in Manufacturing's hub table. It pays this percentage of the hub's lowest sell price for any amount, with no sales tax or broker fee. With Best hub it competes with the five hubs.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Build settings on their own (first-run welcome and new-character setup sheets).
+struct BuildSettingsView: View {
+    var body: some View {
+        Form {
+            BuildSettingsSections()
         }
         .formStyle(.grouped)
-        .onChange(of: structure) { _, newValue in
-            if newValue == StructureKind.npc.rawValue {
-                facilityTax = 0.25
-                rigME = 0
-                rigTE = 0
-            }
-        }
-        .task {
-            stockLocations = (try? await appState.backend.stockLocations()) ?? []
-        }
-        .task(id: systemSearch) {
-            let text = systemSearch.trimmingCharacters(in: .whitespaces)
-            guard text.count >= 2 else {
-                systemResults = []
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
-            systemResults = (try? await appState.backend.searchSystems(text)) ?? []
-        }
     }
 }

@@ -218,10 +218,14 @@ enum IndustryCalc {
         // batch, checked against the region's median and capped when they look inflated.
         let fairSettings = FairPrice.Settings.current
         var hubsOut: [JSONDict] = []
-        for hubInfo in try await Market.hubs() {
+        for hubInfo in try await Market.sellHubs() {   // + the corp buyback when it's on
             let name = hubInfo.string("name") ?? ""
             let book = productBooks[name] ?? [:]
-            let broker = try brokerFee(levels, hubInfo, standingMap)
+            // The corp buyback charges no broker fee and no sales tax.
+            let isBuyback = Buyback.isBuyback(name)
+            var broker = 0.0
+            if !isBuyback { broker = try brokerFee(levels, hubInfo, standingMap) }
+            let tax: Double = isBuyback ? 0 : salesTax
             let history: JSONDict? = try? await Market.hubHistory(name, productID, days: fairSettings.lookbackDays)
             let sellLive: Double? = FairPrice.sellDepthPrice(book, quantity: productQty) ?? book.double("sell")
             let buyLive: Double? = FairPrice.buyDepthPrice(book, quantity: productQty) ?? book.double("buy")
@@ -229,8 +233,8 @@ enum IndustryCalc {
             let buyCheck = FairPrice.check(live: buyLive, history: history, quantity: productQty, settings: fairSettings)
             let sellUsed: Double? = sellCheck.double("used")
             let buyUsed: Double? = buyCheck.double("used")
-            let sellOrder: JSONDict? = outcome(sellUsed, broker + salesTax) // list a sell order
-            let instant: JSONDict? = outcome(buyUsed, salesTax)             // sell into buy orders
+            let sellOrder: JSONDict? = outcome(sellUsed, broker + tax)      // list a sell order
+            let instant: JSONDict? = outcome(buyUsed, tax)                  // sell into buy orders
             let trend: JSONDict? = await HistoryStore.shared.competitionTrend(hub: name, typeID: productID)
             let spread: String? = FairPrice.spread(book)
             hubsOut.append([
@@ -243,7 +247,7 @@ enum IndustryCalc {
                 "lookback_days": fairSettings.lookbackDays,
                 "station_name": hubInfo.string("station_name") as Any,
                 "broker_fee": broker,
-                "sales_tax": salesTax,
+                "sales_tax": tax,
                 "sell_order": sellOrder as Any,
                 "instant": instant as Any,
                 "sell_orders": book.int("sell_orders") ?? 0,

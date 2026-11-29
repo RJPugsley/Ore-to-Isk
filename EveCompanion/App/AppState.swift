@@ -22,6 +22,14 @@ final class AppState {
     var characterID: Int?
     var authError: String?
 
+    // Several characters (Engine/Characters.swift). `activeCharacterID` changes the moment you switch,
+    // so pages rebuild for the new character straight away (ContentView uses it as the page's id).
+    var characters: [RosterCharacter] = []
+    var mainCharacterID: Int?
+    var activeCharacterID: Int?
+    /// A character just added – ContentView shows its "Set up" screen.
+    var setupCharacter: RosterCharacter?
+
     // Character data
     var character: CharacterInfo?
     var corporationName: String?
@@ -67,6 +75,9 @@ final class AppState {
 
     /// Called once when the main window appears.
     func startup() async {
+        EveAuth.moveSingleLogin()   // a login from before several characters → that character, as main
+        openOnMain()
+        reloadRoster()
         NativeBackend.startup() // refresh CCP static data in the background if needed
         startContractWatch()
         startActivityWatch()
@@ -95,7 +106,7 @@ final class AppState {
         Task.detached(priority: .background) {
             try? await Task.sleep(for: .seconds(20))
             while !Task.isCancelled {
-                await NativeBackend.checkTravel()
+                await CharacterScope.forEachCharacter { await NativeBackend.checkTravel() }   // every character's trips
                 try? await Task.sleep(for: .seconds(30))
             }
         }
@@ -167,6 +178,11 @@ final class AppState {
 
     /// Set to switch the window to a page (ContentView picks it up and clears it).
     var goToPage: SidebarItem?
+
+    /// The Settings panel on the right of the main window (every page; ⌘, or the toolbar button). Remembered.
+    var showSettingsPanel: Bool = UserDefaults.standard.bool(forKey: "settingsPanel.open") {
+        didSet { UserDefaults.standard.set(showSettingsPanel, forKey: "settingsPanel.open") }
+    }
 
     // MARK: - Right-click menus (Views/ContextMenus.swift)
 
@@ -305,14 +321,51 @@ final class AppState {
 
     // MARK: - Actions
 
-    /// EVE SSO login in the browser; the app catches the callback on localhost:29170.
-    func openLogin() {
+    // MARK: - Characters
+
+    func reloadRoster() {
+        characters = Roster.all
+        mainCharacterID = Roster.main
+        activeCharacterID = Roster.current
+    }
+
+    /// The app always opens on the main character (user, 21 Nov).
+    private func openOnMain() {
+        let list = Roster.all
+        guard !list.isEmpty else { return }
+        let main = Roster.main.flatMap { id in list.contains { $0.id == id } ? id : nil } ?? list[0].id
+        if Roster.main != main { Roster.main = main }
+        if Roster.current != main {
+            CharacterSettings.swap(from: Roster.current, to: main)
+            Roster.current = main
+        }
+    }
+
+    /// Log In buttons: logs in (or renews) a character the usual way.
+    func openLogin() { addCharacter(fresh: false) }
+
+    /// Character menu › Add Character: EVE's login in a private window (so a character on another
+    /// EVE account can be picked). A new character is chosen straight away: the very first one keeps
+    /// the settings already entered; later ones start blank and get the "Set up" screen.
+    func addCharacter(fresh: Bool = true) {
         Task {
             do {
-                _ = try await SSOLogin.logIn()
+                let before = Roster.all.map(\.id)
+                let claims = try await SSOLogin.logIn(fresh: fresh)
                 authError = nil
-                await NativeBackend.resetCaches()
-                await refreshAll()
+                let id = claims.characterID
+                if Roster.current == nil {
+                    Roster.current = id
+                } else if id != Roster.current {
+                    CharacterSettings.swap(from: Roster.current, to: id)
+                    Roster.current = id
+                }
+                if Roster.main == nil { Roster.main = id }
+                reloadRoster()
+                await characterChanged()
+                if !before.isEmpty && !before.contains(id) {
+                    setupCharacter = Roster.all.first { $0.id == id }
+                }
             } catch AuthError.cancelled {
                 // nothing to do
             } catch {
@@ -322,9 +375,97 @@ final class AppState {
         }
     }
 
-    /// Deletes the EVE tokens from the Keychain.
+    /// Character menu: switch the whole app to another character.
+    func switchTo(_ id: Int) {
+        guard id != Roster.current, Roster.contains(id) else { return }
+        CharacterSettings.swap(from: Roster.current, to: id)
+        Roster.current = id
+        reloadRoster()
+        Task { await characterChanged() }
+    }
+
+    func setMain(_ id: Int) {
+        guard Roster.contains(id) else { return }
+        Roster.main = id
+        reloadRoster()
+        flash("\(Roster.name(id) ?? "That character") is now your main – the app opens on them ✓")
+    }
+
+    /// Character menu › Remove: asks first, then deletes everything the app saved for the character –
+    /// its history rows, login and settings – and compacts the database (agreed 21 Nov).
+    func removeCharacter(_ id: Int) {
+        guard let entry = Roster.all.first(where: { $0.id == id }) else { return }
+        let others = Roster.all.filter { $0.id != id }
+        let alert = NSAlert()
+        alert.messageText = "Remove \(entry.name)?"
+        var text = "This logs \(entry.name) out of the app and deletes everything it has saved for them: wallet and trade history, mining, market orders, industry jobs, net worth history, trips, their Watchlist and their settings.\n\nIt can't be undone. Nothing changes in EVE itself – you can add \(entry.name) again later, but the history from before is gone."
+        var picker: NSPopUpButton?
+        if id == Roster.main && !others.isEmpty {
+            text += "\n\n\(entry.name) is your main. Which character should be your main now?"
+            let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
+            popup.addItems(withTitles: others.map(\.name))
+            alert.accessoryView = popup
+            picker = popup
+        }
+        alert.informativeText = text
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Remove \(entry.name)")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let newMain: Int? = picker.map { others[max(0, $0.indexOfSelectedItem)].id }
+
+        Task {
+            do {
+                try await HistoryStore.shared.deleteCharacter(id)
+            } catch {
+                flash("Couldn't delete \(entry.name)'s history – nothing was removed. \(error.localizedDescription)")
+                return
+            }
+            await EveAuth.shared.forgetTokens(id)
+            CharacterSettings.forget(id)
+            let wasCurrent = Roster.current == id
+            Roster.remove(id)
+            if let newMain { Roster.main = newMain }
+            if Roster.main == nil { Roster.main = Roster.all.first?.id }
+            if wasCurrent {
+                if let next = Roster.main {
+                    CharacterSettings.load(for: next)
+                    Roster.current = next
+                } else {
+                    // The last character: its settings go too.
+                    for key in CharacterSettings.keys { UserDefaults.standard.removeObject(forKey: key) }
+                }
+            }
+            await NativeBackend.resetCaches()
+            reloadRoster()
+            if wasCurrent {
+                if Roster.current == nil { characterID = nil }
+                await characterChanged()
+            }
+            flash("\(entry.name) removed – everything the app saved for them is deleted ✓")
+        }
+    }
+
+    /// After a switch / add / remove: forget the old character's data on screen and load the new one.
+    private func characterChanged() async {
+        character = nil
+        corporationName = nil
+        skills = nil
+        skillQueue = []
+        blueprints = []
+        industryJobs = []
+        watchedTypes = []
+        lastUpdated = nil
+        while isLoading { try? await Task.sleep(for: .milliseconds(200)) }   // a refresh for the old one
+        await refreshAll()
+        await loadMenuData()
+    }
+
+    /// Logs every character out of the app (Start Fresh).
     func logOut() async {
-        await EveAuth.shared.logOut()
+        await EveAuth.shared.logOutAll()
+        Roster.clear()
+        reloadRoster()
         await NativeBackend.resetCaches()
         characterID = nil
         character = nil
@@ -354,6 +495,7 @@ final class AppState {
             return
         }
 
+        let startedFor = Roster.current
         do {
             characterID = try await backend.characterID()
             authError = nil
@@ -365,9 +507,12 @@ final class AppState {
 
         guard let id = characterID else { return }
 
-        // Save anything new into the local history (journal, trades, mining, orders, jobs, net worth).
+        // Save anything new into the local history (journal, trades, mining, orders, jobs, net worth) –
+        // for every character, one after another, so no alt loses history EVE only keeps for ~30 days.
         let historyClient = backend
-        Task.detached(priority: .utility) { try? await historyClient.syncHistory() }
+        Task.detached(priority: .utility) {
+            await CharacterScope.forEachCharacter { _ = try? await historyClient.syncHistory() }
+        }
 
         // Copy value-type clients so the parallel child tasks don't touch main-actor state.
         let esi = publicESI
@@ -379,6 +524,7 @@ final class AppState {
             async let queueTask = client.skillQueue()
 
             let (info, skillsResult, queueResult) = try await (infoTask, skillsTask, queueTask)
+            guard Roster.current == startedFor else { return }   // switched character meanwhile
             character = info
             skills = skillsResult
             skillQueue = queueResult.sorted { $0.queuePosition < $1.queuePosition }
@@ -402,7 +548,9 @@ final class AppState {
         do {
             async let blueprintsTask = client.blueprints()
             async let jobsTask = client.industryJobs()
+            let startedFor = Roster.current
             let (newBlueprints, newJobs) = try await (blueprintsTask, jobsTask)
+            guard Roster.current == startedFor else { return }   // switched character meanwhile
             blueprints = newBlueprints
             industryJobs = newJobs.sorted { $0.endDate < $1.endDate }
             industryError = nil

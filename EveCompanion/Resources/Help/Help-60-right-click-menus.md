@@ -29,7 +29,7 @@ Almost everything in the app can be right-clicked.
 
 On Build vs Sell, Blueprint Payback, Blueprint Copying and Blueprints, right-clicking a blueprint lists its **materials** at your ME. **Copy for Multibuy** copies the whole shopping list.
 
-> Actions in the game need one extra permission. If they don't work, log out and in again once. See [Logging in](help:logging-in).
+> Actions in the game need one extra permission. If they don't work, log in again once (**Character → Log In with EVE Online…**, same character). See [Logging in](help:logging-in).
 
 ## Deleting
 

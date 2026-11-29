@@ -197,6 +197,8 @@ enum ReprocessOrSell {
         /// "reprocess" · "sell" · "none" (no buyers and nothing to break down into)
         var choice = "none"
         var value = 0.0
+        /// Pieces with no price at this hub that count towards `reprocessed` (as 0) – so it's a lower bound.
+        var unpriced: [String] = []
 
         var json: JSONDict {
             [
@@ -204,7 +206,7 @@ enum ReprocessOrSell {
                 "unit_price": unitPrice as Any, "check": check as Any,
                 "as_is": asIs as Any, "reprocessed": reprocessed as Any, "tax": tax,
                 "yield_rate": yieldRate as Any, "portion_size": portion, "leftover": leftover,
-                "stop": stop as Any, "choice": choice, "value": value,
+                "stop": stop as Any, "choice": choice, "value": value, "unpriced": unpriced,
                 "outputs": outputs.map { $0.json },
             ]
         }
@@ -239,12 +241,19 @@ enum ReprocessOrSell {
                     let child = try evaluate(material, amount, at: place, hub: hub, ctx,
                                              depth: depth + 1, path: path.union([typeID]))
                     sum += child.value
+                    if child.choice == "none" {
+                        node.unpriced.append(child.name)
+                    } else if child.choice == "reprocess" {
+                        node.unpriced.append(contentsOf: child.unpriced)
+                    }
                     tax += place.taxRate * Double(amount) * (ctx.adjusted[material] ?? 0)
                     node.outputs.append(child)
                 }
                 node.outputs.sort { $0.value > $1.value }
                 node.tax = tax
                 node.reprocessed = sum - tax
+                var seen = Set<String>()
+                node.unpriced = node.unpriced.filter { seen.insert($0).inserted }
             }
         }
 
@@ -358,7 +367,9 @@ enum ReprocessOrSell {
     }
 
     static func hubList(_ sellHub: String) async throws -> [String] {
-        if sellHub.lowercased() == "best" { return Market.hubStations.map { $0.0 } }
+        if sellHub.lowercased() == "best" {
+            return Market.hubStations.map { $0.0 } + (Buyback.enabled ? [Buyback.name] : [])
+        }
         return [try await Market.hub(sellHub).string("name") ?? sellHub]
     }
 
@@ -431,6 +442,7 @@ enum ReprocessOrSell {
                 "location_id": stack.location,
                 "location": here.name,
                 "as_is": node.asIs as Any,
+                "unpriced": node.unpriced,
                 "reprocessed": node.reprocessed as Any,
                 "best_value": node.value,
                 "verdict": call,
@@ -480,7 +492,7 @@ enum ReprocessOrSell {
     /// when one is set, else at a standard NPC station.
     static func item(typeID: Int, quantity: Int, locationID: Int, at: String, sellHub: String, price: String,
                      refineryID: Int, settings: Reprocessing.Settings) async throws -> JSONDict {
-        let hubs = Market.hubStations.map { $0.0 }
+        let hubs = Market.hubStations.map { $0.0 } + (Buyback.enabled ? [Buyback.name] : [])
         let levels = try await Market.skillLevels()
         let standings = (try? await Market.standings()) ?? [:]
         var ids = [locationID, refineryID].filter { $0 != 0 }
@@ -527,6 +539,7 @@ enum ReprocessOrSell {
             grid.append([
                 "hub": hub,
                 "as_is": r.node.asIs as Any,
+                "unpriced": r.node.unpriced,
                 "reprocessed": r.node.reprocessed as Any,
                 "value": r.node.value,
                 "verdict": verdict(asIs: r.node.asIs, reprocessed: r.node.reprocessed),
@@ -560,6 +573,7 @@ enum ReprocessOrSell {
             "hub": chosen.hub,
             "place": chosen.place.json,
             "as_is": node.asIs as Any,
+                "unpriced": node.unpriced,
             "reprocessed": node.reprocessed as Any,
             "best_value": node.value,
             "verdict": verdict(asIs: node.asIs, reprocessed: node.reprocessed),

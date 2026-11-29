@@ -204,6 +204,7 @@ enum Reprocessing {
 
     /// Share of a sale lost to fees: sales tax, plus broker fee when listing a sell order.
     static func sellFeeRate(_ levels: [Int: Int], _ hubName: String, _ price: String) async throws -> Double {
+        if Buyback.isBuyback(hubName) { return 0 }   // the corp buyback takes no fees
         let accounting = Double(try level(levels, "Accounting"))
         var rate = 0.075 * (1 - 0.11 * accounting)
         if price == "sell" {

@@ -100,7 +100,8 @@ actor HistoryStore {
     private var db: SQLiteDB?
     private var tracked: Set<Int> = []
     private var lastSync: [Int: Date] = [:]
-    private var running: Task<Void, Never>?
+    /// Running syncs, per character (several characters sync one after another in the background).
+    private var running: [Int: Task<Void, Never>] = [:]
     private(set) var lastErrors: [String] = []
 
     // MARK: - Database
@@ -457,18 +458,19 @@ actor HistoryStore {
 
     /// Saves anything new from ESI. At most every 5 minutes unless forced; concurrent callers wait.
     func sync(force: Bool = false) async {
-        if let running {
-            await running.value
+        guard let cid = try? await EveAuth.shared.characterID() else { return }
+        if let task = running[cid] {
+            await task.value
             return
         }
-        guard let cid = try? await EveAuth.shared.characterID() else { return }
         if !force, let last = lastSync[cid], Date().timeIntervalSince(last) < 300 { return }
 
         // Not part of whichever page started it (its EVE reads mustn't stop that page being kept).
+        // Task {} keeps the character it runs as (CharacterScope.acting).
         let task = Task { await PageMemo.$deps.withValue(nil) { await self.performSync(cid) } }
-        running = task
+        running[cid] = task
         await task.value
-        running = nil
+        running[cid] = nil
         PageMemo.historyChanged()
         lastSync[cid] = Date()
     }
@@ -647,6 +649,27 @@ actor HistoryStore {
     }
 
     // MARK: - Watchlist
+
+    // MARK: - Removing a character (agreed 21 Nov: all its data goes)
+
+    /// Tables that hold a character's own rows. Every new personal table must be added here.
+    /// Shared tables (order books, contracts, kills, station / structure names, named routes) stay.
+    static let personalTables = [
+        "journal", "transactions", "mining", "orders", "order_checks", "jobs", "daily", "watchlist",
+        "trips", "travel_state", "stock_baseline_meta", "stock_baseline",
+    ]
+
+    /// Deletes every row this character added, then compacts the file so the data is really gone.
+    func deleteCharacter(_ cid: Int) throws {
+        try transaction { db in
+            for table in Self.personalTables {
+                try db.run("DELETE FROM \(table) WHERE character_id = ?", [cid])
+            }
+        }
+        lastSync[cid] = nil
+        try open().execute("VACUUM")
+        PageMemo.historyChanged()
+    }
 
     func watchlist(_ cid: Int) -> [Int] {
         ((try? open().query("SELECT type_id FROM watchlist WHERE character_id = ?", [cid])) ?? [])

@@ -30,4 +30,4 @@ EVE keeps no travel history that an app can read. So while the app is open, it c
 
 ## Notifications
 
-While the app is running, it sends a Mac notification when a watched route or place **turns red**, or when a **hauler is ganked** there. It checks about every 15 minutes.
+While the app is running, it sends a Mac notification when a watched route or place **turns red**, or when a **hauler is ganked** there. It checks about every 15 minutes. Turn the notifications on or off on this page or under **Watch List** in the Settings panel (⌘,).

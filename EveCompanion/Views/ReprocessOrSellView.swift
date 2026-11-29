@@ -19,8 +19,9 @@ struct ReprocessOrSellView: View {
     @AppStorage("reprocessOrSell.locationId") private var locationId = 0
     /// "here" · "refinery" · "compare"
     @AppStorage("reprocessOrSell.at") private var at = "here"
-    /// "" = the material hub from Build Settings · "best" · a hub name
+    /// "" = the material hub from Settings · "best" · a hub name
     @AppStorage("reprocessOrSell.sellHub") private var sellHubSetting = ""
+    @AppStorage(Buyback.enabledKey) private var buybackOn = false   // this character's corp buyback
     /// "buy" (sell to buy orders now) · "sell" (list and wait)
     @AppStorage("reprocessOrSell.price") private var price = "buy"
     @AppStorage("reprocessOrSell.lookupName") private var lookupName = ""
@@ -171,7 +172,7 @@ struct ReprocessOrSellView: View {
                 .frame(width: 230)
                 .disabled(refineryId == 0 || mode == "lookup")
                 .help(refineryId == 0
-                      ? "Set your refinery in Build Settings to reprocess there or compare."
+                      ? "Set your refinery in Settings to reprocess there or compare."
                       : (mode == "lookup" ? "Look Up reprocesses at your refinery." : "Where the reprocessing happens. Compare picks whichever pays more for each item."))
 
                 Picker("Sell at", selection: Binding(get: { sellHub }, set: { sellHubSetting = $0 })) {
@@ -179,6 +180,10 @@ struct ReprocessOrSellView: View {
                     Divider()
                     ForEach(TradeHub.allCases) { hub in
                         Text(hub.rawValue).tag(hub.rawValue)
+                    }
+                    if buybackOn || sellHub == Buyback.name {
+                        Divider()
+                        Text("Corp Buyback").tag(Buyback.name)
                     }
                 }
                 .frame(width: 170)
@@ -220,7 +225,7 @@ struct ReprocessOrSellView: View {
                 tiles(summary)
                 itemTable(summary)
                 if let row = summary.rows.first(where: { $0.id == selectedRowID }) {
-                    detailSection(title: "\(row.quantity.short) \(row.name) at \(row.location)", summary: summary)
+                    detailSection(title: "\(row.quantity.short) × \(row.name) at \(row.location)", summary: summary)
                 } else {
                     Text("Click an item to see how it breaks down and what it's worth at all five hubs.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -357,7 +362,7 @@ struct ReprocessOrSellView: View {
 
     private func reprocessedColor(_ row: ROSRow) -> Color {
         if row.reprocessed == nil { return .secondary }
-        if row.place.estimated { return .orange }
+        if row.place.estimated || !row.missing.isEmpty { return .orange }
         return row.verdict == "reprocess" ? .green : .primary
     }
 
@@ -368,11 +373,35 @@ struct ReprocessOrSellView: View {
         return text + "."
     }
 
+    /// Third tile: what reprocessing does compared with selling as it is, in words.
     private func detailGain(_ item: ROSItem) -> String {
-        guard let reprocessed = item.reprocessed else { return "–" }
-        let asIs = item.asIs ?? 0
+        guard let reprocessed = item.reprocessed else { return "Doesn't reprocess here" }
+        guard let asIs = item.asIs, asIs > 0 else { return "Reprocessing gets " + reprocessed.iskShort }
         let gain = reprocessed - asIs
-        return gainText(gain, asIs > 0 ? gain / asIs : nil)
+        if gain >= 0 { return "Reprocessing gains " + (item.missing.isEmpty ? "" : "at least ") + gain.iskShort }
+        return "Reprocessing loses " + (item.missing.isEmpty ? "" : "up to ") + abs(gain).iskShort
+    }
+
+    private func detailGainNote(_ item: ROSItem) -> String {
+        var parts: [String] = []
+        if let reprocessed = item.reprocessed, let asIs = item.asIs, asIs > 0 {
+            let change = (reprocessed - asIs) / asIs
+            parts.append("\(abs(change).percent) \(change >= 0 ? "more" : "less") than selling as it is")
+        }
+        parts.append("Scrapmetal Processing \(item.scrapmetalLevel.roman)")
+        return parts.joined(separator: " · ")
+    }
+
+    /// "2 pieces have no buyers at Hek – counted as 0"
+    static func missingNote(_ names: [String], hub: String) -> String {
+        names.count == 1 ? "\(names[0]) has no buyers at \(hub) – counted as 0"
+                         : "\(names.count) pieces have no buyers at \(hub) – counted as 0"
+    }
+
+    static func missingHelp(_ names: [String], hub: String) -> String {
+        guard !names.isEmpty else { return "" }
+        return "Nobody buys these at \(hub), so they count as 0 and the real figure is probably higher:\n"
+            + names.map { "• " + $0 }.joined(separator: "\n")
     }
 
     private func verdictColor(_ verdict: String) -> Color {
@@ -391,7 +420,7 @@ struct ReprocessOrSellView: View {
     }
 
     private func reprocessedText(_ row: ROSRow) -> String {
-        if let value = row.reprocessed { return value.iskShort }
+        if let value = row.reprocessed { return (row.missing.isEmpty ? "" : "≥ ") + value.iskShort }
         switch row.tree.stop {
         case "too_small": return "Need \(row.tree.portionSize)"
         case "no_reprocessing": return "Can't here"
@@ -418,6 +447,7 @@ struct ReprocessOrSellView: View {
             if let refinery = row.reprocessedRefinery { lines.append("At your refinery: \(refinery.iskShort)") }
         }
         lines.append("After reprocessing tax and selling fees; each piece is sold or reprocessed again, whichever pays more.")
+        if !row.missing.isEmpty { lines.append(Self.missingHelp(row.missing, hub: row.hub)) }
         return lines.joined(separator: "\n")
     }
 
@@ -444,7 +474,7 @@ struct ReprocessOrSellView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Modules, salvage and other items reprocess at the station's equipment rate (50% almost everywhere) × your Scrapmetal Processing \(summary.scrapmetalLevel.roman) (+2% a level). Refinery rigs, implants and the ore skills don't help them. Ore and ice aren't on this page – they're on Ore Reprocessing.")
                 Text("Packaged ships and empty containers are included like any other item.")
-                Text("NPC stations charge a reprocessing tax that falls with your standing towards the station's owner (none at 6.67). Your refinery uses the tax from Build Settings.")
+                Text("NPC stations charge a reprocessing tax that falls with your standing towards the station's owner (none at 6.67). Your refinery uses the tax from Settings.")
                 Text("Every piece that comes out is sold or reprocessed again – whichever pays more – and each item is priced at one hub only.")
                 if let ore = summary.skippedOre, ore > 0 {
                     Text("\(ore) stacks of ore and ice were left out – see Ore Reprocessing.")
@@ -453,7 +483,7 @@ struct ReprocessOrSellView: View {
                     Text("\(summary.skippedShips) assembled ships (and whatever is fitted to them or in their cargo) were left out. Repackage a ship to include it.")
                 }
                 if summary.noRefinery {
-                    Text("No refinery is set in Build Settings, so everything is reprocessed where it is.")
+                    Text("No refinery is set in Settings, so everything is reprocessed where it is.")
                         .foregroundStyle(.orange)
                 }
                 if summary.priceGaps > 0 {
@@ -478,7 +508,7 @@ struct ReprocessOrSellView: View {
                 description: Text("Type an item and how many, then Check. It's reprocessed at \(refineryId != 0 && !refineryName.isEmpty ? refineryName : "a standard NPC station") and priced at all five hubs.")
             )
         } else {
-            detailSection(title: "\(lookupQuantity.short) \(lookupName)", summary: nil)
+            detailSection(title: "\(detail?.quantity.short ?? lookupQuantity.short) × \(detail?.name ?? lookupName)", summary: nil)
         }
     }
 
@@ -511,14 +541,19 @@ struct ReprocessOrSellView: View {
         HStack(alignment: .top, spacing: 12) {
             ROSTile(title: "As It Is", value: item.asIs?.iskShort ?? "No buyers",
                     detail: "\(item.hub), after selling fees")
-            ROSTile(title: "Reprocessed", value: item.reprocessed?.iskShort ?? "–",
-                    detail: "at \(item.place.name)" + (item.place.estimated ? " (estimated)" : ""))
+            ROSTile(title: "Reprocessed",
+                    value: item.reprocessed.map { (item.missing.isEmpty ? "" : "at least ") + $0.iskShort } ?? "–",
+                    detail: item.missing.isEmpty
+                        ? "at \(item.place.name)" + (item.place.estimated ? " (estimated)" : "")
+                        : Self.missingNote(item.missing, hub: item.hub),
+                    color: item.missing.isEmpty ? .primary : .orange)
+                .help(Self.missingHelp(item.missing, hub: item.hub))
             ROSTile(title: verdictTitle(item.verdict), value: detailGain(item),
-                    detail: "Scrapmetal Processing \(item.scrapmetalLevel.roman)",
+                    detail: detailGainNote(item),
                     color: verdictColor(item.verdict))
         }
 
-        Text("All Five Hubs").font(.subheadline.weight(.semibold))
+        Text("Every Hub").font(.subheadline.weight(.semibold))
         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
             GridRow {
                 Text("Hub").foregroundStyle(.secondary)
@@ -531,7 +566,10 @@ struct ReprocessOrSellView: View {
                 GridRow {
                     Text(hub.hub).fontWeight(hub.hub == item.hub ? .semibold : .regular)
                     Text(hub.asIs?.iskShort ?? "No buyers").monospacedDigit()
-                    Text(hub.reprocessed?.iskShort ?? "–").monospacedDigit()
+                    Text(hub.reprocessed.map { (hub.missing.isEmpty ? "" : "≥ ") + $0.iskShort } ?? "–")
+                        .monospacedDigit()
+                        .foregroundStyle(hub.missing.isEmpty ? Color.primary : Color.orange)
+                        .help(Self.missingHelp(hub.missing, hub: hub.hub))
                     Text(verdictTitle(hub.verdict))
                         .foregroundStyle(verdictColor(hub.verdict))
                 }
@@ -545,6 +583,14 @@ struct ReprocessOrSellView: View {
         Text("How It Breaks Down at \(item.hub)").font(.subheadline.weight(.semibold))
         Text("Each line: worth as it is · worth reprocessed. The bold figure is the better one, and that's what counts towards the line above it.")
             .font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            Label("Sell as it is", systemImage: "cart").foregroundStyle(.orange)
+            Label("Reprocess", systemImage: "arrow.3.trianglepath").foregroundStyle(.green)
+            Label("No buyers", systemImage: "minus").foregroundStyle(.secondary)
+            Text("≥ orange = some pieces have no buyers here (counted as 0)").foregroundStyle(.orange)
+        }
+        .font(.caption)
+        .labelStyle(.titleAndIcon)
         BreakdownNodeView(node: item.tree, depth: 0)
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.06)))
@@ -675,7 +721,8 @@ private struct BreakdownNodeView: View {
                 Text(reprocessedText)
                     .monospacedDigit()
                     .fontWeight(node.choice == "reprocess" ? .semibold : .regular)
-                    .foregroundStyle(node.reprocessed == nil ? Color.secondary : Color.primary)
+                    .foregroundStyle(node.reprocessed == nil ? Color.secondary
+                                     : node.missing.isEmpty ? Color.primary : Color.orange)
                     .frame(width: 110, alignment: .trailing)
                     .help(reprocessedHelp)
                 choiceIcon
@@ -693,7 +740,7 @@ private struct BreakdownNodeView: View {
     }
 
     private var reprocessedText: String {
-        if let value = node.reprocessed { return value.iskShort }
+        if let value = node.reprocessed { return (node.missing.isEmpty ? "" : "≥ ") + value.iskShort }
         switch node.stop {
         case "too_small": return "need \(node.portionSize)"
         case "no_reprocessing": return "can't here"
@@ -709,6 +756,9 @@ private struct BreakdownNodeView: View {
         if node.stop == "too_small" { lines.append("Reprocessing works in lots of \(node.portionSize).") }
         if node.stop == "depth" { lines.append("Not broken down any further.") }
         if node.reprocessed == nil && node.stop == nil { lines.append("Doesn't reprocess into anything.") }
+        if !node.missing.isEmpty {
+            lines.append("No buyers here for: " + node.missing.joined(separator: ", ") + " – counted as 0.")
+        }
         return lines.joined(separator: "\n")
     }
 

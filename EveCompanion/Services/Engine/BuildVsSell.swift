@@ -174,10 +174,14 @@ enum BuildVsSell {
         let salesTax = 0.075 * (1 - 0.11 * accounting)
         let industry = Double(try IndustryCalc.skillLevel(levels, "Industry"))
         let advanced = Double(try IndustryCalc.skillLevel(levels, "Advanced Industry"))
-        let allHubs = try await Market.hubs()
+        let allHubs = try await Market.sellHubs()   // + the corp buyback when it's on
         var brokers: [String: Double] = [:]
         for h in allHubs {
             brokers[h.string("name") ?? ""] = try IndustryCalc.brokerFee(levels, h, standingMap)
+        }
+        /// Share of a sale lost to fees at a hub: broker + sales tax; nothing at the corp buyback.
+        func saleFee(_ hub: String) -> Double {
+            Buyback.isBuyback(hub) ? 0 : (brokers[hub] ?? 0) + salesTax
         }
         let sellHubs: [String]
         if !sellHub.isEmpty, sellHub.lowercased() != "best" {
@@ -262,7 +266,7 @@ enum BuildVsSell {
             for hubName in sellHubs {
                 guard let book = books[Job(type: productID, hub: hubName)],
                       let price = liveSellPrice(book, batchUnits) else { continue }
-                let net = price * (1 - (brokers[hubName] ?? 0) - salesTax)
+                let net = price * (1 - saleFee(hubName))
                 if firstPick[productID] == nil || net > firstPick[productID]!.net {
                     firstPick[productID] = Pick(hub: hubName, raw: price, net: net)
                 }
@@ -359,7 +363,7 @@ enum BuildVsSell {
                 let checked = FairPrice.check(live: live, history: productHistories[job],
                                               quantity: batchUnits, settings: fairSettings)
                 let used = checked.double("used") ?? live
-                let net = used * Double(unitsPerRun * totalRuns) * (1 - (brokers[hubName] ?? 0) - salesTax)
+                let net = used * Double(unitsPerRun * totalRuns) * (1 - saleFee(hubName))
                 if best == nil || net > best!.net {
                     best = (hubName, lowest, net, book.int("sell_volume") ?? 0, checked, FairPrice.spread(book))
                 }
@@ -397,7 +401,7 @@ enum BuildVsSell {
             let thinMarket: Bool = check.bool("thin")
             let daysToSell: Double? = check.double("days_to_sell")
             let spread: String? = best?.spread
-            let saleFeeRate: Double? = best.map { (brokers[$0.hub] ?? 0) + salesTax }
+            let saleFeeRate: Double? = best.map { saleFee($0.hub) }
             let sortedNeeds = needs.sorted { ($0.int("quantity") ?? 0) > ($1.int("quantity") ?? 0) }
             let isOwned: Bool = owned != nil
             let ownedIsCopy: Bool = owned?.isCopy ?? false

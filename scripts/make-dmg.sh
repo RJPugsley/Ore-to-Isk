@@ -4,7 +4,7 @@
 set -euo pipefail
 
 APP="${1:?Give the path to the exported EVE Ore to ISK.app}"
-VERSION="${2:-1.4-beta}"
+VERSION="${2:-2.0-beta}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$HERE/dist"
 NAME="EVE-Ore-to-ISK-$VERSION"

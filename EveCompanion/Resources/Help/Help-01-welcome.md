@@ -30,7 +30,7 @@ Some pages fit more than one step, so they show up in more than one tab. Build v
 - The page name is shown as the window title.
 - **Right-click almost anything** (an item, a station, a system) for shortcuts to other pages and to the game. See [Right-click menus](help:right-click-menus).
 
-> The first time you open the app, a welcome screen walks you through logging in and your setup. New here? Log in first ([Logging in](help:logging-in)), then set where you build and refine in [Build settings](help:build-settings). Every figure in the app depends on those two things.
+> The first time you open the app, a welcome screen walks you through logging in and your setup. New here? Log in first ([Logging in](help:logging-in)), then set where you build and refine in [Build settings](help:build-settings). Every figure in the app depends on those two things. Every setting is in the **Settings panel** on the right of any page – open it with the sidebar button at the top right or **⌘,**. See [Settings Panel & About](help:settings-window).
 
 ## What the app never does
 

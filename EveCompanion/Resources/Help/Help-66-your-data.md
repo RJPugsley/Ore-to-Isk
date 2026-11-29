@@ -10,7 +10,7 @@ summary: What the app stores, where it's kept, and who it talks to.
 ---
 ## What's stored, and where
 
-- **Your login** is in your Mac's **Keychain**, for your macOS user account only.
+- **Your logins** (one for each character) are kept together in one entry in your Mac's **Keychain**, for your macOS user account only.
 - **Settings** (your hub, refinery, plans and so on) are saved in the app's preferences.
 - **Game data and your saved history** are in a folder on your Mac. Open it with **About EVE: Ore to ISK → Show Data Folder in Finder**.
   - `sde.sqlite`: CCP's static game data. It can always be downloaded again.

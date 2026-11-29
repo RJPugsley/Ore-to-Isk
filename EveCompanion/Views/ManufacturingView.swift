@@ -60,7 +60,6 @@ struct ManufacturingView: View {
     @State private var isCalculating = false
     @State private var calcError: String?
     @State private var refreshCounter = 0
-    @State private var showSettings = false
     @State private var trackRecord: TrackRecord?
     @AppStorage(HistoryRange.key) private var rangeDays = HistoryRange.defaultDays
     @AppStorage(PriceCheckKey.band) private var priceBand = 50
@@ -115,10 +114,6 @@ struct ManufacturingView: View {
                 sdeWaitingView
             }
         }
-        .inspector(isPresented: $showSettings) {
-            BuildSettingsView()
-                .inspectorColumnWidth(min: 240, ideal: 280, max: 380)
-        }
         .toolbar {
             ToolbarItemGroup {
                 Button {
@@ -128,13 +123,6 @@ struct ManufacturingView: View {
                 }
                 .help("Fetch fresh prices and recalculate")
                 .disabled(selectedID == nil)
-
-                Button {
-                    showSettings.toggle()
-                } label: {
-                    Label("Build Settings", systemImage: "sidebar.right")
-                }
-                .help("Show or hide build settings")
             }
         }
         .task { await waitForStaticData() }
@@ -526,12 +514,12 @@ struct ManufacturingView: View {
     }
 
     private var stockCaption: String {
-        guard useOwned else { return "Not counting materials you own (turned off in Build Settings)." }
+        guard useOwned else { return "Not counting materials you own (turned off in Settings)." }
         var text: String
         if stockLocationId > 0 {
             text = "In Stock = what you have at \(stockLocationName.isEmpty ? "your chosen station" : stockLocationName), including containers."
         } else {
-            text = "In Stock = everything you own, everywhere. Pick your build station in Build Settings to count only that."
+            text = "In Stock = everything you own, everywhere. Pick your build station in Settings to count only that."
         }
         if useOre && refineryId > 0 {
             text += " From Ore = minerals your ore at \(refineryName.isEmpty ? "the refinery" : refineryName) would reprocess into."

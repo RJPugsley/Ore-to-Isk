@@ -28,6 +28,6 @@ Each item shows **Qty**, **m³**, **Sell Each**, **Worth**, **ISK / m³**, **Sol
 - Trips are packed with the **most ISK per m³ first**, so trip 1 is always the most valuable use of your hold.
 - Big stacks are split across trips.
 - Untick **Haul** (or right-click → **Leave Behind**) to drop an item from the plan. The app remembers this. **Take It** puts it back.
-- Assembled ships fly themselves, so they're left out. Things that are **Too big** for your hold are flagged.
+- Assembled ships fly themselves, so they're left out – and so is everything **already aboard** one (its cargo, drones, crystals and so on), because it moves when the ship does. A note under the tiles says how many stacks that was. Things that are **Too big** for your hold are flagged.
 
 > Hover over **Worth** for what you'd get selling instantly to buy orders, rather than listing.

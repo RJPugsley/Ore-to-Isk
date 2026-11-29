@@ -10,7 +10,8 @@ summary: All the keyboard shortcuts in one place.
 ---
 - **⌘1 to ⌘5**: Pilot, Mine, Build, Sell, Haul tabs
 - **⌘R**: refresh character data
-- **⌘,**: Settings (login, confirmations)
+- **⌃⌘1 to ⌃⌘9**: switch to your 1st … 9th character (Character menu)
+- **⌘,**: show or hide the Settings panel (every setting, on every page)
 - **⇧⌘O**: Ore Database in its own window
 - **⌘?**: this Help
 - **⌥⌘?**: help for the page you're on

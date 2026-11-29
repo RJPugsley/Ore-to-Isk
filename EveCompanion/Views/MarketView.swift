@@ -464,6 +464,19 @@ struct MarketView: View {
             : units > 0 ? rows.reduce(0.0) { $0 + $1.average * Double($1.volume) } / Double(units)
             : rows.reduce(0.0) { $0 + $1.average } / Double(rows.count)
         let fair: Double? = d.check?.fair
+        // Scale the chart to the daily averages (and the two reference lines), not to the band: one freak
+        // trade (a dump into a silly buy order) would otherwise squash everything into a thin strip.
+        let levels: [Double] = rows.map(\.average) + [periodAverage, fair].compactMap { $0 }
+        let top: Double = levels.max() ?? 1
+        let bottom: Double = levels.min() ?? 0
+        let span: Double = max(top - bottom, top * 0.05)
+        let yLow: Double = max(0, bottom - span * 0.5)
+        let yHigh: Double = top + span * 0.5
+        let cutDays: Int = rows.filter { $0.lowest < yLow || $0.highest > yHigh }.count
+        var chartNote = "Band = daily low to high · bars = units sold per day. Period average is weighted by units sold; fair price is the app's price check."
+        if cutDays > 0 {
+            chartNote += " \(cutDays) day\(cutDays == 1 ? "" : "s") had trades far from the usual price – the band is cut off at the chart's edge."
+        }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Price History · \(d.referenceHub)'s region").font(.headline)
@@ -484,7 +497,8 @@ struct MarketView: View {
                 Chart {
                     ForEach(rows) { row in
                         AreaMark(x: .value("Day", row.day, unit: .day),
-                                 yStart: .value("Low", row.lowest), yEnd: .value("High", row.highest))
+                                 yStart: .value("Low", max(row.lowest, yLow)),
+                                 yEnd: .value("High", min(row.highest, yHigh)))
                             .foregroundStyle(Color.accentColor.opacity(0.15))
                         LineMark(x: .value("Day", row.day, unit: .day), y: .value("Average", row.average))
                             .lineStyle(ChartStyle.line)
@@ -501,7 +515,7 @@ struct MarketView: View {
                             .foregroundStyle(Color.green)
                     }
                 }
-                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYScale(domain: yLow...yHigh)
                 .chartYAxis {
                     AxisMarks { value in
                         AxisGridLine()
@@ -509,6 +523,7 @@ struct MarketView: View {
                     }
                 }
                 .frame(height: 180)
+                .clipped()
                 Chart(rows) { row in
                     BarMark(x: .value("Day", row.day, unit: .day), y: .value("Sold", row.volume))
                         .foregroundStyle(Color.secondary.opacity(0.6))
@@ -527,7 +542,7 @@ struct MarketView: View {
                     Spacer()
                 }
                 .font(.caption2)
-                Text("Band = daily low to high · bars = units sold per day. Period average is weighted by units sold; fair price is the app's price check.")
+                Text(chartNote)
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }

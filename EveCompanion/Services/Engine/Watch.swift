@@ -70,7 +70,7 @@ enum Watch {
 
     /// Every watched route and place with its lights. quick = route shapes and CCP's figures only.
     static func summary(quick: Bool, fresh: Bool) async throws -> JSONDict {
-        let key = "watch_summary:\(quick)"
+        let key = "watch_summary:\(quick)@\(CharacterScope.active ?? 0)"   // places and regular routes are per character
         if fresh { await TTLCache.shared.remove(key) }
         return try await cached(key, ttl: 300) { () async throws -> JSONDict in
             try await buildSummary(quick: quick)

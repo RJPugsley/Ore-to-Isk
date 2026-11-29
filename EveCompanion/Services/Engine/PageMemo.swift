@@ -24,7 +24,7 @@ enum PageMemo {
 
     /// Settings the engine reads itself (not passed in the request) – part of the key.
     static var settingsFingerprint: String {
-        let prefixes = ["build.", "refinery.", "priceCheck.", "history.", "route."]
+        let prefixes = ["build.", "refinery.", "priceCheck.", "history.", "route.", "buyback."]
         let all = UserDefaults.standard.dictionaryRepresentation()
         return all.keys.filter { key in prefixes.contains { key.hasPrefix($0) } }
             .sorted()
@@ -34,7 +34,7 @@ enum PageMemo {
 
     static func key(path: String, query: [URLQueryItem]) -> String {
         let q = query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
-        return "\(path)?\(q)#\(settingsFingerprint)"
+        return "\(path)?\(q)#\(settingsFingerprint)@\(CharacterScope.active ?? 0)"
     }
 
     static func bypasses(_ query: [URLQueryItem]) -> Bool {

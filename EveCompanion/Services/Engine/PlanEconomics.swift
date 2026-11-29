@@ -146,10 +146,14 @@ enum PlanEconomics {
         }
 
         // ---- What the products sell for ----
-        let allHubs = try await Market.hubs()
+        let allHubs = try await Market.sellHubs()   // + the corp buyback when it's on
         var brokers: [String: Double] = [:]
         for h in allHubs {
             brokers[h.string("name") ?? ""] = try IndustryCalc.brokerFee(levels, h, standingMap)
+        }
+        /// Share of a sale lost to fees at a hub: broker + sales tax; nothing at the corp buyback.
+        func saleFee(_ hub: String) -> Double {
+            Buyback.isBuyback(hub) ? 0 : (brokers[hub] ?? 0) + salesTax
         }
         let sellHubs: [String]
         if !sellHub.isEmpty, sellHub.lowercased() != "best" {
@@ -166,14 +170,14 @@ enum PlanEconomics {
             for hub in sellHubs {
                 guard let book = try? await Market.hubBook(hub, productID),
                       let live = FairPrice.sellDepthPrice(book, quantity: units) ?? book.double("sell") else { continue }
-                let net = live * Double(units) * (1 - (brokers[hub] ?? 0) - salesTax)
+                let net = live * Double(units) * (1 - saleFee(hub))
                 if first == nil || net > first!.net { first = (hub, live, net) }
             }
             guard let first else { return nil }
             let history = try? await Market.hubHistory(first.hub, productID, days: fairSettings.lookbackDays)
             let checked = FairPrice.check(live: first.live, history: history, quantity: units, settings: fairSettings)
             let used: Double = checked.double("used") ?? first.live
-            let net = used * Double(units) * (1 - (brokers[first.hub] ?? 0) - salesTax)
+            let net = used * Double(units) * (1 - saleFee(first.hub))
             return Sale(hub: first.hub, net: net, unitPrice: used, status: checked.string("status"))
         }
 

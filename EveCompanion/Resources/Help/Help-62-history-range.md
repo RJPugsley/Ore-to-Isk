@@ -10,7 +10,7 @@ summary: One picker sets the period for every page that shows results over time.
 ---
 Pages that show results over a period have a **time frame picker** at the top right: **30 Days**, **90 Days**, **1 Year** (the default) or **All**.
 
-There's only **one** setting. Change it on Finances and the Mining Ledger, Market Orders results, Industry Jobs, Manufacturing's track record, Build vs Sell and Blueprint Copying all follow.
+It's also in the **Settings panel** (⌘,), under **History**. There's only **one** setting, shared by all your characters. Change it on Finances and the Mining Ledger, Market Orders results, Industry Jobs, Manufacturing's track record, Build vs Sell and Blueprint Copying all follow.
 
 ## Where the history comes from
 

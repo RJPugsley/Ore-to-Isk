@@ -6,7 +6,7 @@ also: Build
 order: 20
 icon: hammer.circle
 page: buildPlanner
-keywords: plan, planner, profit, cash profit, loot, looted, salvage origin, already had, where stock came from, stock at other stations, fetch, total cost, sells for, job fees, worth building, ore to mine, what to mine, minerals needed, shopping list, components, build components, fewest m³, ore grades, II-Grade, III-Grade, belts, high-sec, low-sec, null-sec, Pochven, reactions, planetary, moon materials, salvage, buy list, runs
+keywords: buyback, corp buyback, plan, planner, profit, cash profit, loot, looted, salvage origin, already had, where stock came from, stock at other stations, fetch, total cost, sells for, job fees, worth building, ore to mine, what to mine, minerals needed, shopping list, components, build components, fewest m³, ore grades, II-Grade, III-Grade, belts, high-sec, low-sec, null-sec, Pochven, reactions, planetary, moon materials, salvage, buy list, runs
 related: ore-database, reprocessing, manufacturing, walk-mining-for-build
 summary: Pick what you want to build. The app tells you which ore to mine, how much, and what else you need to buy.
 ---
@@ -62,3 +62,7 @@ The parts you'll build yourself before the main build, with how many runs of eac
 Anything that doesn't come from belt ore is listed by where you get it: **reactions**, **planetary** materials, **moon** materials, **salvage**, or **buy**. Each item is priced at your hub's cheapest sell order. Their cost is part of **Total Cost** at the top.
 
 > Hover over an ore to see the batches and m³ for each grade.
+
+## Corp buyback
+
+If your corporation has a buyback (set it up in [Build settings](help:build-settings)), you can choose **Corp Buyback** where you choose where to sell. It pays your percentage of a hub's lowest sell price for any amount, with no selling fees. The Build Planner sells at whatever Build vs Sell's **Sell at** is set to – choose Corp Buyback there.

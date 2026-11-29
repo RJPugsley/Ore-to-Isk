@@ -12,7 +12,7 @@ struct OreDatabaseView: View {
     @State private var sortOrder = [KeyPathComparator(\OreCatalogEntry.family), KeyPathComparator(\OreCatalogEntry.name)]
     @AppStorage("oreDatabase.useMyYield") private var useMyYield = true
 
-    // Refinery readings from Build Settings – reload when they change.
+    // Refinery readings from Settings – reload when they change.
     @AppStorage(BuildSettingsKey.oreYield) private var oreYield = BuildSettingsKey.defaultOreYield
     @AppStorage(BuildSettingsKey.oreYieldSkill) private var oreYieldSkill = BuildSettingsKey.defaultOreYieldSkill
     @AppStorage(BuildSettingsKey.iceYield) private var iceYield = BuildSettingsKey.defaultIceYield
@@ -66,7 +66,7 @@ struct OreDatabaseView: View {
                         Text(ore.yield?.percent ?? "–")
                             .monospacedDigit()
                             .foregroundStyle(useMyYield ? Color.primary : Color.secondary)
-                            .help("Your yield at the refinery: its bonus × Reprocessing, Reprocessing Efficiency and \(ore.skill ?? "the ore's processing skill"). Set the refinery readings in Build Settings.")
+                            .help("Your yield at the refinery: its bonus × Reprocessing, Reprocessing Efficiency and \(ore.skill ?? "the ore's processing skill"). Set the refinery readings in Settings.")
                     }
                     .width(min: 50, ideal: 60)
 

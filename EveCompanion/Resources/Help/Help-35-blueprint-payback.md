@@ -5,7 +5,7 @@ section: Build
 order: 60
 icon: creditcard
 page: blueprintPayback
-keywords: buy blueprint, payback, pay back, runs to pay back, which blueprint to buy, blueprint price, never, break even, market days, investment
+keywords: buyback, corp buyback, buy blueprint, payback, pay back, runs to pay back, which blueprint to buy, blueprint price, never, break even, market days, investment
 related: build-vs-sell, blueprints, walk-pick-next-blueprint
 summary: If you bought this blueprint, how many runs before it pays for itself?
 ---
@@ -30,3 +30,7 @@ Thinking about buying a new blueprint? This page shows how quickly each one woul
 - **Gain / Hour** and **Sold / Day**.
 
 The list starts with the fastest payback, then the ones that never pay back.
+
+## Corp buyback
+
+If your corporation has a buyback (set it up in [Build settings](help:build-settings)), you can choose **Corp Buyback** where you choose where to sell. It pays your percentage of a hub's lowest sell price for any amount, with no selling fees.

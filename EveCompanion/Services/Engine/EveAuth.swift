@@ -29,7 +29,7 @@ enum AuthError: LocalizedError {
 
 /// EVE SSO: login URL, code exchange, token refresh and checks.
 /// PKCE (code verifier + S256 challenge), so the app's public application needs no secret.
-/// Tokens in the Keychain.
+/// Tokens in the Keychain – one set per character (several characters, Nov 2026).
 actor EveAuth {
     static let shared = EveAuth()
 
@@ -38,10 +38,18 @@ actor EveAuth {
     static let authorizeURL = URL(string: "\(ssoBase)/v2/oauth/authorize")!
     static let metadataURL = URL(string: "\(ssoBase)/.well-known/oauth-authorization-server")!
 
-    // Keychain accounts, as in auth.py.
-    private static let accessAccount = "access_token"
-    private static let refreshAccount = "refresh_token"
-    private static let expiresAccount = "expires_at"
+    /// The three Keychain items of a login. Account = "<character id>.<part>"; before several
+    /// characters there was one login with just "<part>" (moved over by `moveSingleLogin`).
+    enum TokenPart: String, CaseIterable {
+        case access = "access_token"
+        case refresh = "refresh_token"
+        case expires = "expires_at"
+    }
+
+    static func account(_ characterID: Int, _ part: TokenPart) -> String { "\(characterID).\(part.rawValue)" }
+
+    /// True when the app holds a login for this character (it may still need renewing).
+    static func hasLogin(_ characterID: Int) -> Bool { LoginStore.shared.hasLogin(characterID) }
 
     struct Claims {
         let characterID: Int
@@ -53,8 +61,8 @@ actor EveAuth {
     /// Login requests waiting for their callback: state → when it started + the PKCE code verifier.
     private var pendingStates: [String: (created: Date, verifier: String)] = [:]
     private var signingKeys: [String: SecKey] = [:]
-    private var claimsCache: (token: String, claims: Claims)?
-    private var refreshTask: Task<String, Error>?
+    private var claimsCache: [Int: (token: String, claims: Claims)] = [:]
+    private var refreshTasks: [Int: Task<String, Error>] = [:]
 
     // MARK: - create_login_url / validate_state
 
@@ -149,31 +157,34 @@ actor EveAuth {
         }.joined(separator: "&")
     }
 
+    /// Stores the login under its character and adds the character to the list (or updates its name).
     private func saveTokens(_ response: TokenResponse) async throws -> Claims {
         let claims = try await verifyAccessToken(response.accessToken)
-        try Keychain.set(response.accessToken, for: Self.accessAccount)
-        if let refresh = response.refreshToken {
-            try Keychain.set(refresh, for: Self.refreshAccount)
+        let id = claims.characterID
+        // All logins live in one Keychain item (LoginStore) – no new permission question per character.
+        try LoginStore.shared.update(id) { login in
+            let refresh = response.refreshToken ?? login?.refresh
+            login = LoginStore.Login(access: response.accessToken, refresh: refresh, expires: claims.expires.rounded(.down))
         }
-        // Stored as an integer string.
-        try Keychain.set(String(Int(claims.expires)), for: Self.expiresAccount)
+        Roster.add(id: id, name: claims.name)
         return claims
     }
 
     // MARK: - get_access_token
 
-    /// Reads the Keychain every time; refreshes when < 60 s left.
+    /// The active character's token (the chosen one, or the one a background sync runs as).
+    /// From LoginStore (the Keychain is read once per run); refreshes when < 60 s left.
     func accessToken() async throws -> String {
-        guard let access = Keychain.get(Self.accessAccount),
-              let refresh = Keychain.get(Self.refreshAccount),
-              let expiresText = Keychain.get(Self.expiresAccount),
-              let expires = Double(expiresText) else {
+        guard let cid = CharacterScope.active else { throw AuthError.notLoggedIn }
+        guard let login = LoginStore.shared.login(cid), let refresh = login.refresh else {
             throw AuthError.notLoggedIn
         }
+        let access = login.access
+        let expires = login.expires
         if expires > Date().timeIntervalSince1970 + 60 { return access }
 
-        // Several ESI calls can arrive at once; refresh only once.
-        if let running = refreshTask { return try await running.value }
+        // Several ESI calls can arrive at once; refresh each character only once.
+        if let running = refreshTasks[cid] { return try await running.value }
         let task = Task { () throws -> String in
             do {
                 let json = try await self.postToken(["grant_type": "refresh_token", "refresh_token": refresh])
@@ -181,45 +192,83 @@ actor EveAuth {
                 return json.accessToken
             } catch {
                 // Another refresh may have stored a newer token at the same moment.
-                if let newer = Keychain.get(Self.accessAccount), newer != access,
-                   let exp = Keychain.get(Self.expiresAccount).flatMap(Double.init),
-                   exp > Date().timeIntervalSince1970 + 60 {
-                    return newer
+                if let newer = LoginStore.shared.login(cid), newer.access != access,
+                   newer.expires > Date().timeIntervalSince1970 + 60 {
+                    return newer.access
                 }
                 // EVE turned the login down (revoked, or made with a different EVE application):
-                // forget it so the app shows "log in" instead of an error on every page.
+                // forget this character's login (its data stays) so the app asks to log in again.
                 if case let AuthError.http(code, _) = error, (400..<500).contains(code) {
-                    self.logOut()
+                    self.forgetTokens(cid)
                     throw AuthError.notLoggedIn
                 }
                 throw error
             }
         }
-        refreshTask = task
-        defer { refreshTask = nil }
+        refreshTasks[cid] = task
+        defer { refreshTasks[cid] = nil }
         return try await task.value
     }
 
-    /// Deletes the tokens.
-    func logOut() {
-        Keychain.delete(Self.accessAccount)
-        Keychain.delete(Self.refreshAccount)
-        Keychain.delete(Self.expiresAccount)
-        claimsCache = nil
+    /// Deletes one character's login. Its history and settings stay (see AppState.removeCharacter).
+    func forgetTokens(_ characterID: Int) {
+        LoginStore.shared.remove(characterID)
+        for part in TokenPart.allCases { Keychain.delete(Self.account(characterID, part)) }   // any pre-29 Nov leftovers
+        claimsCache[characterID] = nil
+    }
+
+    /// Every character's login (Start Fresh).
+    func logOutAll() {
+        for character in Roster.all { forgetTokens(character.id) }
+        LoginStore.shared.removeAll()
+        for part in TokenPart.allCases { Keychain.delete(part.rawValue) }
+        claimsCache = [:]
+    }
+
+    /// A login saved before the app handled several characters: moves it to that character's
+    /// Keychain items and makes the character main and chosen. Nothing to do on later runs.
+    static func moveSingleLogin() {
+        guard let refresh = Keychain.get(TokenPart.refresh.rawValue),
+              let access = Keychain.get(TokenPart.access.rawValue),
+              let identity = unverifiedIdentity(access) else { return }
+        let expires = Keychain.get(TokenPart.expires.rawValue).flatMap(Double.init) ?? 0
+        do {
+            try LoginStore.shared.update(identity.id) {
+                $0 = LoginStore.Login(access: access, refresh: refresh, expires: expires)
+            }
+        } catch {
+            return   // leave the old login where it is; try again next start
+        }
+        for part in TokenPart.allCases { Keychain.delete(part.rawValue) }
+        Roster.add(id: identity.id, name: identity.name)
+        if Roster.main == nil { Roster.main = identity.id }
+        if Roster.current == nil { Roster.current = identity.id }
+    }
+
+    /// Character id + name read from a token without checking it (only for moving an old login;
+    /// every real use of a token is checked by `verifyAccessToken`).
+    private static func unverifiedIdentity(_ jwt: String) -> (id: Int, name: String)? {
+        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, let data = Data(base64URL: parts[1]),
+              let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let subject = payload["sub"] as? String, subject.hasPrefix("CHARACTER:EVE:"),
+              let id = Int(subject.dropFirst("CHARACTER:EVE:".count)) else { return nil }
+        return (id, payload["name"] as? String ?? "Character \(id)")
     }
 
     // MARK: - get_character_id (+ name / scopes from the same token)
 
     func claims() async throws -> Claims {
         let token = try await accessToken()
-        if let cached = claimsCache, cached.token == token { return cached.claims }
+        let cid = CharacterScope.active ?? 0
+        if let cached = claimsCache[cid], cached.token == token { return cached.claims }
         do {
             let claims = try await verifyAccessToken(token)
-            claimsCache = (token, claims)
+            claimsCache[cid] = (token, claims)
             return claims
         } catch AuthError.badToken("Invalid audience") {
             // A login from another EVE application (e.g. the old developer one): log in again.
-            logOut()
+            forgetTokens(cid)
             throw AuthError.notLoggedIn
         }
     }
@@ -358,14 +407,16 @@ actor EveAuth {
 /// Login: EVE's login page in a secure login window; the app's own URL scheme brings the answer back.
 @MainActor
 enum SSOLogin {
-    /// Returns the logged-in character's name.
-    static func logIn() async throws -> String {
+    /// Returns the character that logged in. `fresh` = a private login window that doesn't reuse the
+    /// browser's EVE login, so a character on another EVE account can be added.
+    static func logIn(fresh: Bool = false) async throws -> EveAuth.Claims {
         let credentials = try EveCredentials.load()
         let loginURL = try await EveAuth.shared.createLoginURL()
         let window = LoginWindow()
-        let callback = try await window.run(url: loginURL, scheme: credentials.callbackURL.scheme ?? "eveauth-oretoisk")
+        let callback = try await window.run(url: loginURL, scheme: credentials.callbackURL.scheme ?? "eveauth-oretoisk",
+                                            fresh: fresh)
         NSApp.activate()
-        return try await EveAuth.shared.handleCallback(callback).name
+        return try await EveAuth.shared.handleCallback(callback)
     }
 }
 
@@ -375,7 +426,7 @@ enum SSOLogin {
 final class LoginWindow: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
 
-    func run(url: URL, scheme: String) async throws -> URL {
+    func run(url: URL, scheme: String, fresh: Bool = false) async throws -> URL {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
             var finished = false
             func finish(_ result: Result<URL, Error>) {
@@ -393,7 +444,7 @@ final class LoginWindow: NSObject, ASWebAuthenticationPresentationContextProvidi
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            session.prefersEphemeralWebBrowserSession = fresh
             self.session = session
             if !session.start() { finish(.failure(AuthError.cancelled)) }
         }

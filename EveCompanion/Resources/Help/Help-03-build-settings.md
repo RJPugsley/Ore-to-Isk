@@ -5,11 +5,15 @@ section: Getting Started
 also: Build
 order: 30
 icon: slider.horizontal.3
-keywords: settings, build location, facility, structure, rigs, ME rig, TE rig, facility tax, material hub, price basis, stock location, refinery, yield, refinery yield, ice yield, refinery tax, setup, Raitaru, Azbel, Sotiyo, NPC station
-related: manufacturing, reprocessing, build-planner, walk-reprocess-or-sell
+keywords: buyback, corp buyback, corporation buyback, settings, build location, facility, structure, rigs, ME rig, TE rig, facility tax, material hub, price basis, stock location, refinery, yield, refinery yield, ice yield, refinery tax, setup, Raitaru, Azbel, Sotiyo, NPC station
+related: characters, manufacturing, reprocessing, build-planner, walk-reprocess-or-sell
 summary: Tell the app where you build, where you buy materials, where your stock is and how well your refinery works. The welcome screen asks for these the first time.
 ---
-Build Settings is where the app learns the parts of your setup that it can't read from the game. Open it with the **Build Settings** button on the Manufacturing page, or the **Settings** button on the Ore Reprocessing page. It opens as a panel on the right.
+Build Settings is where the app learns the parts of your setup that it can't read from the game. They're the first sections of the **Settings panel** on the right of the window. It's there on every page: open or close it with the sidebar button at the top right of the toolbar, or **⌘,**. The app remembers whether you left it open. See [Settings Panel & About](help:settings-window) for everything else in the panel.
+
+## Each character has their own
+
+With more than one character, the top of the Settings panel says whose settings you're looking at, and each section's title ends with that character's name or *all characters*. **Build Location**, **Count Stock At**, the **Refinery**, **Corp Buyback** and **Autopilot** belong to that character – switch character and they change with them. The **material hub** and **price basis** are shared by all your characters. See [Several characters (alts)](help:characters).
 
 ## Build Location
 
@@ -40,3 +44,10 @@ Until you enter a yield (it starts at 0), the app assumes a plain NPC station.
 **Count ore at the refinery as minerals**: when ticked, ore waiting at your refinery counts as the minerals it would give you, both on Manufacturing and in the Build Planner.
 
 > The game rounds the yield % it shows, so the app's mineral totals can be a tiny bit different from the game's (about 0.05%).
+
+## Corp Buyback
+
+If your corporation buys what you hand in at a share of a hub's price, turn on **My corporation has a buyback** and enter what it pays – for example **90%** of the lowest sell price at **Jita**. Like the refinery, this belongs to the character you're looking at, so each character can have their own corp's deal.
+
+When it's on, **Corp Buyback** appears wherever you choose where to sell – Build vs Sell, the Build Planner (it follows Build vs Sell's choice), Blueprint Payback, Reprocess or Sell and Ore Reprocessing – and as a **Buyback** row in Manufacturing's hub table. It pays your percentage of that hub's lowest sell price for **any amount**, with **no sales tax and no broker fee**. With **Best hub** chosen, the buyback competes with the five hubs, so the app picks it whenever it pays more.
+

@@ -1,29 +1,50 @@
 import SwiftUI
 
-/// Settings window (⌘,): EVE Online login.
-struct SettingsView: View {
+/// App-wide settings – characters and logins, confirmations, Start Fresh – as Form sections.
+/// Shown at the bottom of the Settings panel (SettingsPanel.swift); there is no separate Settings window.
+struct AppSettingsSections: View {
     @Environment(AppState.self) private var appState
 
-    @State private var loggedInAs: String?
-
     var body: some View {
-        Form {
+        Group {
             Section {
-                LabeledContent("Character") {
-                    HStack {
-                        Text(loggedInAs ?? appState.character?.name ?? "Not logged in")
-                        if loggedInAs != nil {
-                            Button("Log Out") {
-                                Task {
-                                    await appState.logOut()
-                                    loggedInAs = nil
-                                }
-                            }
+                ForEach(appState.characters) { character in
+                    HStack(spacing: 8) {
+                        CharacterPortrait(id: character.id, size: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(character.name)
+                                .fontWeight(character.id == appState.activeCharacterID ? .semibold : .regular)
+                                .lineLimit(1)
+                            Text(status(character))
+                                .font(.caption)
+                                .foregroundStyle(EveAuth.hasLogin(character.id) ? Color.secondary : Color.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: 4)
+                        Menu {
+                            if character.id != appState.activeCharacterID {
+                                Button("Switch To") { appState.switchTo(character.id) }
+                            }
+                            if character.id != appState.mainCharacterID {
+                                Button("Make Main") { appState.setMain(character.id) }
+                            }
+                            Divider()
+                            Button("Remove…") { appState.removeCharacter(character.id) }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.borderless)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Switch to, make main or remove \(character.name)")
                     }
                 }
-                Button("Log In with EVE Online…") {
-                    appState.openLogin()
+                if appState.characters.isEmpty {
+                    Text("Not logged in").foregroundStyle(.secondary)
+                }
+                Button(appState.characters.isEmpty ? "Log In with EVE Online…" : "Add Character…") {
+                    if appState.characters.isEmpty { appState.openLogin() } else { appState.addCharacter() }
                 }
                 LabeledContent("EVE application") {
                     Text(credentialsLabel)
@@ -32,9 +53,9 @@ struct SettingsView: View {
                         .textSelection(.enabled)
                 }
             } header: {
-                Text("EVE Online Login")
+                Text("Characters · all characters")
             } footer: {
-                Text("You log in on EVE Online's own page – the app never sees your password. The login is kept in your Mac's Keychain (\"\(Keychain.service)\"), for your macOS user only.")
+                Text("You log in on EVE Online's own page – the app never sees your password. Each character's login is kept in your Mac's Keychain (\"\(Keychain.service)\"), for your macOS user only. The app always opens on your main. Removing a character deletes everything the app saved for them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -62,14 +83,14 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 520, height: 480)
-        .task {
-            loggedInAs = await EveAuth.shared.characterName()
-        }
-        .onChange(of: appState.characterID) {
-            Task { loggedInAs = await EveAuth.shared.characterName() }
-        }
+    }
+
+    private func status(_ character: RosterCharacter) -> String {
+        var parts: [String] = []
+        if character.id == appState.mainCharacterID { parts.append("Main") }
+        if character.id == appState.activeCharacterID { parts.append("Showing now") }
+        if !EveAuth.hasLogin(character.id) { parts.append("Login ran out – switch to them and log in again") }
+        return parts.isEmpty ? "Alt" : parts.joined(separator: " · ")
     }
 
     private var credentialsLabel: String {

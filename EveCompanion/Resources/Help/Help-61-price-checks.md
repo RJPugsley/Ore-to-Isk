@@ -33,9 +33,10 @@ When the live price is far above the fair price, the app uses the **fair price**
 
 ## Settings (Price Checks menu)
 
-Shared by every page:
+Set them from the **Price Checks** menu on a page or in the **Settings panel** (⌘,). They're shared by every page and every character:
 
 - **Flag prices more than**: ±25%, 50% (default), 75% or 100% away from fair.
 - **Fair price from**: the last 7, 14, 30 (default), 60 or 90 days of sales.
+- **Price a batch of** (Settings panel and Build vs Sell): how many runs Build vs Sell prices at once – 10 by default.
 
 > Hover over any badge for the actual figures behind it. The **?** button on a page lists its columns and badges.

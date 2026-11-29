@@ -101,7 +101,8 @@ enum Hauling {
 
     // MARK: Plan
 
-    /// Everything at `start` (incl. containers and ship cargo, not fitted modules or assembled ships),
+    /// Everything at `start` (incl. containers; not fitted modules, assembled ships, or anything aboard
+    /// an assembled ship – cargo, drones, crystals… travel with the ship when it's flown),
     /// priced at the `hub`, packed into trips of `cargo` m³ – most ISK per m³ first.
     static func plan(start: Int, hub hubName: String, cargo: Double, excluded: Set<Int>,
                      warnValue: Double) async throws -> JSONDict {
@@ -115,6 +116,7 @@ enum Hauling {
         struct Pile { var quantity = 0; var singletonVolume = false }
         var piles: [Int: Pile] = [:]
         var skippedShips: [Int: Int] = [:]
+        var aboardShips = 0      // stacks inside an assembled ship (user, 22 Nov: they move with the ship)
         let allTypes = Array(Set(byItem.values.compactMap { $0.int("type_id") }))
         var info: [Int: JSONDict] = [:]
         if !allTypes.isEmpty {
@@ -135,6 +137,10 @@ enum Hauling {
             guard Market.rootLocation(a, byItem) == start else { continue }
             let t = info[typeID] ?? [:]
             let singleton = a.bool("is_singleton")
+            if insideAssembledShip(a, byItem, info) {
+                aboardShips += 1
+                continue
+            }
             if singleton && t.int("category_id") == SDE.shipCategory {
                 skippedShips[typeID, default: 0] += 1   // assembled ships fly themselves
                 continue
@@ -300,8 +306,23 @@ enum Hauling {
             "too_big": tooBig.count,
             "price_gaps": failed.count,
             "assembled_ships": skipped,
+            "aboard_ships": aboardShips,
             "route": route as Any,
         ]
+    }
+
+    /// True when the item sits in an assembled ship – its cargo, drone bay, ore hold… (or in a container
+    /// that does). Those things go wherever the ship goes, so they're not cargo to haul.
+    private static func insideAssembledShip(_ a: JSONDict, _ byItem: [Int: JSONDict], _ info: [Int: JSONDict]) -> Bool {
+        var location = a.int("location_id")
+        for _ in 0..<6 {
+            guard let current = location, let parent = byItem[current] else { return false }
+            if parent.bool("is_singleton"), info[parent.int("type_id") ?? 0]?.int("category_id") == SDE.shipCategory {
+                return true
+            }
+            location = parent.int("location_id")
+        }
+        return false
     }
 
     // MARK: Route
